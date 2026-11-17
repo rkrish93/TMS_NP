@@ -24,5 +24,9 @@ class Institution extends Model
     {
         return $this->hasMany(InstitutionImprestRequest::class);
     }
+
+    public function users()
+    {
+        return $this->hasMany(User::class);
+    }
 }
-?>

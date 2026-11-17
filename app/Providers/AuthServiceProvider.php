@@ -4,6 +4,12 @@ namespace App\Providers;
 
 // use Illuminate\Support\Facades\Gate;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use App\Models\BudgetAllocation;
+use App\Models\SupplementaryAllocation;
+use App\Models\AllocationDistribution;
+use App\Policies\BudgetAllocationPolicy;
+use App\Policies\SupplementaryAllocationPolicy;
+use App\Policies\AllocationDistributionPolicy;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -13,7 +19,9 @@ class AuthServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     protected $policies = [
-        //
+        BudgetAllocation::class => BudgetAllocationPolicy::class,
+        SupplementaryAllocation::class => SupplementaryAllocationPolicy::class,
+        AllocationDistribution::class => AllocationDistributionPolicy::class,
     ];
 
     /**
@@ -21,6 +29,6 @@ class AuthServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        $this->registerPolicies();
     }
 }

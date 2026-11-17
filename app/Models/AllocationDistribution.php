@@ -18,6 +18,12 @@ class AllocationDistribution extends Model
         'source_allocation_id',
         'amount',
         'reference_no',
+        'description',
+        'remarks',
+        'status',
+        'created_by_user_id',
+        'approved_by_user_id',
+        'approved_at',
         'distributed_at',
     ];
 
@@ -39,6 +45,26 @@ class AllocationDistribution extends Model
     public function financialHead()
     {
         return $this->belongsTo(FinancialHead::class);
+    }
+
+    public function createdBy()
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function approvedBy()
+    {
+        return $this->belongsTo(User::class, 'approved_by_user_id');
+    }
+
+    public function budgetAllocation()
+    {
+        return $this->belongsTo(BudgetAllocation::class, 'source_allocation_id');
+    }
+
+    public function supplementaryAllocation()
+    {
+        return $this->belongsTo(SupplementaryAllocation::class, 'source_allocation_id');
     }
 }
 ?>

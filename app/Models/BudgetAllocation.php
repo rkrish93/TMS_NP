@@ -15,6 +15,12 @@ class BudgetAllocation extends Model
         'financial_head_id',
         'amount',
         'reference_no',
+        'description',
+        'remarks',
+        'status',
+        'created_by_user_id',
+        'approved_by_user_id',
+        'approved_at',
         'recorded_at',
     ];
 
@@ -36,6 +42,21 @@ class BudgetAllocation extends Model
     public function revisions()
     {
         return $this->hasMany(AllocationRevision::class);
+    }
+
+    public function distributions()
+    {
+        return $this->hasMany(AllocationDistribution::class, 'source_allocation_id')->where('source_type', 'budget');
+    }
+
+    public function createdBy()
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function approvedBy()
+    {
+        return $this->belongsTo(User::class, 'approved_by_user_id');
     }
 }
 ?>

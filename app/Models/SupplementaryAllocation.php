@@ -17,6 +17,13 @@ class SupplementaryAllocation extends Model
         'ministry_id',
         'amount',
         'reference_no',
+        'description',
+        'remarks',
+        'status',
+        'created_by_user_id',
+        'approved_by_user_id',
+        'approved_at',
+        'document_path',
         'received_at',
     ];
 
@@ -38,6 +45,21 @@ class SupplementaryAllocation extends Model
     public function ministry()
     {
         return $this->belongsTo(Ministry::class);
+    }
+
+    public function distributions()
+    {
+        return $this->hasMany(AllocationDistribution::class, 'source_allocation_id')->where('source_type', 'supplementary');
+    }
+
+    public function createdBy()
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function approvedBy()
+    {
+        return $this->belongsTo(User::class, 'approved_by_user_id');
     }
 }
 ?>

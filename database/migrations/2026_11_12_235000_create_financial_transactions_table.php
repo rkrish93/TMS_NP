@@ -22,7 +22,6 @@ return new class extends Migration {
             $table->decimal('amount', 15, 2);
             $table->unsignedBigInteger('related_id');
             $table->string('reference_no')->unique();
-            $table->timestamp('created_at')->useCurrent();
             $table->timestamps();
         });
     }
