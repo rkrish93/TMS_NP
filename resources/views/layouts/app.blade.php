@@ -428,6 +428,20 @@
                 <span>Allocation Revisions</span>
             </a>
 
+            <div class="nav-section-title">Imprest Management</div>
+            <a href="{{ route('tod-imprests.index') }}" class="nav-link {{ request()->routeIs('tod-imprests.*') ? 'active' : '' }}">
+                <i class="bi bi-bank2"></i>
+                <span>Imprest from TOD</span>
+            </a>
+            <a href="{{ route('tod-imprest-types.index') }}" class="nav-link {{ request()->routeIs('tod-imprest-types.*') ? 'active' : '' }}">
+                <i class="bi bi-diagram-3"></i>
+                <span>TOD Imprest Types</span>
+            </a>
+            <a href="{{ route('imprests.index') }}" class="nav-link {{ request()->routeIs('imprests.*') ? 'active' : '' }}">
+                <i class="bi bi-cash-stack"></i>
+                <span>Institution Imprests</span>
+            </a>
+
             <div class="nav-section-title">Governance & Master Data</div>
             <a href="{{ route('institutions.index') }}" class="nav-link {{ request()->routeIs('institutions.*') ? 'active' : '' }}">
                 <i class="bi bi-buildings"></i>
@@ -495,15 +509,36 @@
                 <!-- Role Switcher Dropdown (for testing roles easily) -->
                 <div class="dropdown">
                     <button class="btn btn-sm btn-outline-primary dropdown-toggle d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.8rem;">
-                        <i class="bi bi-person-gear"></i> Test Roles (Spatie RBAC)
+                        <i class="bi bi-person-gear"></i> Imprest Workflow Roles
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.82rem;">
-                        <li><h6 class="dropdown-header">Switch Logged-in Role</h6></li>
-                        <li><a class="dropdown-item" href="{{ route('quick-login', 'admin') }}"><i class="bi bi-person-check text-primary me-2"></i>Provincial Treasury Admin</a></li>
-                        <li><a class="dropdown-item" href="{{ route('quick-login', 'approver') }}"><i class="bi bi-patch-check text-success me-2"></i>Approver (Chief Accounting Officer)</a></li>
-                        <li><a class="dropdown-item" href="{{ route('quick-login', 'officer') }}"><i class="bi bi-calculator text-warning me-2"></i>Senior Budget Officer</a></li>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.82rem; min-width: 280px;">
+                        <li><h6 class="dropdown-header">Imprest 4-Step Actors</h6></li>
+                        <li>
+                            <a class="dropdown-item d-flex align-items-center justify-content-between" href="{{ route('quick-login', 'institute-user') }}">
+                                <span><i class="bi bi-person text-danger me-2"></i>1. Institute User</span>
+                                <small class="text-muted">(Request)</small>
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item d-flex align-items-center justify-content-between" href="{{ route('quick-login', 'institute-admin') }}">
+                                <span><i class="bi bi-building-check text-warning me-2"></i>2. Institute Admin</span>
+                                <small class="text-muted">(Certify)</small>
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item d-flex align-items-center justify-content-between" href="{{ route('quick-login', 'treasury-user') }}">
+                                <span><i class="bi bi-calculator text-info me-2"></i>3. Treasury User</span>
+                                <small class="text-muted">(Check)</small>
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item d-flex align-items-center justify-content-between" href="{{ route('quick-login', 'treasury-admin') }}">
+                                <span><i class="bi bi-shield-check text-success me-2"></i>4. Treasury Admin</span>
+                                <small class="text-muted">(Issue)</small>
+                            </a>
+                        </li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="{{ route('quick-login', 'institution') }}"><i class="bi bi-hospital text-danger me-2"></i>Institution User (RDHS Jaffna)</a></li>
+                        <li><a class="dropdown-item" href="{{ route('quick-login', 'approver') }}"><i class="bi bi-patch-check text-secondary me-2"></i>Chief Accounting Officer</a></li>
                     </ul>
                 </div>
 
@@ -513,10 +548,14 @@
                         <i class="bi bi-plus-circle"></i> New Entry
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.82rem;">
+                        <li><a class="dropdown-item" href="{{ route('tod-imprests.create') }}"><i class="bi bi-bank2 me-2 text-primary"></i><strong>Requisition to TOD</strong></a></li>
+                        <li><a class="dropdown-item" href="{{ route('tod-imprest-types.create') }}"><i class="bi bi-tag-fill me-2 text-primary"></i>New TOD Imprest Type</li>
+                        <li><a class="dropdown-item" href="{{ route('imprests.create') }}"><i class="bi bi-cash-coin me-2 text-warning"></i><strong>Institution Imprest Request</strong></a></li>
+                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="{{ route('budget-allocations.create') }}"><i class="bi bi-calendar-plus me-2 text-primary"></i>Annual Budget Allocation</a></li>
                         <li><a class="dropdown-item" href="{{ route('supplementary-allocations.create') }}"><i class="bi bi-file-earmark-plus me-2 text-success"></i>Supplementary Allocation</a></li>
-                        <li><a class="dropdown-item" href="{{ route('allocation-distributions.create') }}"><i class="bi bi-diagram-3 me-2 text-warning"></i>Allocation Distribution</a></li>
-                        <li><a class="dropdown-item" href="{{ route('allocation-revisions.create') }}"><i class="bi bi-pencil-square me-2 text-info"></i>Allocation Revision</a></li>
+                        <li><a class="dropdown-item" href="{{ route('allocation-distributions.create') }}"><i class="bi bi-diagram-3 me-2 text-info"></i>Allocation Distribution</a></li>
+                        <li><a class="dropdown-item" href="{{ route('allocation-revisions.create') }}"><i class="bi bi-pencil-square me-2 text-secondary"></i>Allocation Revision</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="{{ route('institutions.create') }}"><i class="bi bi-building-add me-2 text-danger"></i>Register Institution</a></li>
                     </ul>

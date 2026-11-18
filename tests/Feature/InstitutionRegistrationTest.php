@@ -151,7 +151,7 @@ class InstitutionRegistrationTest extends TestCase
         $response->assertSee('Provincial Institutions Directory');
         $response->assertSee($institution->name);
 
-        // Search by finance code
+        // Search by Financial Head
         $searchResponse = $this->actingAs($this->user)->get(route('institutions.index', ['search' => $institution->code]));
         $searchResponse->assertStatus(200);
         $searchResponse->assertSee($institution->name);

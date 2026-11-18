@@ -73,12 +73,12 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-bank"></i></span>
-                                <input type="text" 
-                                       class="form-control @error('name') is-invalid @enderror" 
-                                       id="name" 
-                                       name="name" 
-                                       value="{{ old('name') }}" 
-                                       placeholder="e.g. Department of Agriculture - Northern Province" 
+                                <input type="text"
+                                       class="form-control @error('name') is-invalid @enderror"
+                                       id="name"
+                                       name="name"
+                                       value="{{ old('name') }}"
+                                       placeholder="e.g. Department of Agriculture - Northern Province"
                                        required>
                                 @error('name')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -87,19 +87,19 @@
                             <small class="text-muted" style="font-size: 0.75rem;">Official gazetted title of the provincial department or authority.</small>
                         </div>
 
-                        <!-- Finance Code -->
+                        <!-- Financial Head -->
                         <div class="col-md-6">
                             <label for="finance_code" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
                                 Finance / Treasury Code <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-tag-fill"></i></span>
-                                <input type="text" 
-                                       class="form-control text-uppercase @error('finance_code') is-invalid @enderror" 
-                                       id="finance_code" 
-                                       name="finance_code" 
-                                       value="{{ old('finance_code') }}" 
-                                       placeholder="e.g. DOA-NP or FIN-033" 
+                                <input type="text"
+                                       class="form-control text-uppercase @error('finance_code') is-invalid @enderror"
+                                       id="finance_code"
+                                       name="finance_code"
+                                       value="{{ old('finance_code') }}"
+                                       placeholder="e.g. DOA-NP or FIN-033"
                                        style="letter-spacing: 0.5px;"
                                        required>
                                 @error('finance_code')
@@ -112,12 +112,12 @@
                         <!-- Active Status Checkbox -->
                         <div class="col-md-6 d-flex align-items-center pt-md-3">
                             <div class="form-check form-switch mt-2">
-                                <input class="form-check-input" 
-                                       type="checkbox" 
-                                       role="switch" 
-                                       id="is_active" 
-                                       name="is_active" 
-                                       value="1" 
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       role="switch"
+                                       id="is_active"
+                                       name="is_active"
+                                       value="1"
                                        {{ old('is_active', '1') == '1' ? 'checked' : '' }}>
                                 <label class="form-check-label fw-semibold text-dark ms-1" for="is_active" style="font-size: 0.85rem;">
                                     Active for Fund Distributions
@@ -133,11 +133,11 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-geo-alt-fill"></i></span>
-                                <textarea class="form-control @error('address') is-invalid @enderror" 
-                                          id="address" 
-                                          name="address" 
-                                          rows="2" 
-                                          placeholder="e.g. Thirunelvely, Jaffna, Northern Province" 
+                                <textarea class="form-control @error('address') is-invalid @enderror"
+                                          id="address"
+                                          name="address"
+                                          rows="2"
+                                          placeholder="e.g. Thirunelvely, Jaffna, Northern Province"
                                           required>{{ old('address') }}</textarea>
                                 @error('address')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -167,12 +167,12 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-envelope-at-fill"></i></span>
-                                <input type="email" 
-                                       class="form-control @error('email') is-invalid @enderror" 
-                                       id="email" 
-                                       name="email" 
-                                       value="{{ old('email') }}" 
-                                       placeholder="e.g. info.agri@np.gov.lk" 
+                                <input type="email"
+                                       class="form-control @error('email') is-invalid @enderror"
+                                       id="email"
+                                       name="email"
+                                       value="{{ old('email') }}"
+                                       placeholder="e.g. info.agri@np.gov.lk"
                                        required>
                                 @error('email')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -188,12 +188,12 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-telephone"></i></span>
-                                <input type="text" 
-                                       class="form-control @error('phone_number') is-invalid @enderror" 
-                                       id="phone_number" 
-                                       name="phone_number" 
-                                       value="{{ old('phone_number') }}" 
-                                       placeholder="e.g. +94 21 222 4567" 
+                                <input type="text"
+                                       class="form-control @error('phone_number') is-invalid @enderror"
+                                       id="phone_number"
+                                       name="phone_number"
+                                       value="{{ old('phone_number') }}"
+                                       placeholder="e.g. +94 21 222 4567"
                                        required>
                                 @error('phone_number')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -231,12 +231,12 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-bank2"></i></span>
-                                <input class="form-control @error('bank_name') is-invalid @enderror" 
-                                       list="bankOptions" 
-                                       id="bank_name" 
-                                       name="bank_name" 
-                                       value="{{ old('bank_name', 'Bank of Ceylon') }}" 
-                                       placeholder="Select or type bank name..." 
+                                <input class="form-control @error('bank_name') is-invalid @enderror"
+                                       list="bankOptions"
+                                       id="bank_name"
+                                       name="bank_name"
+                                       value="{{ old('bank_name', 'Bank of Ceylon') }}"
+                                       placeholder="Select or type bank name..."
                                        required>
                                 <datalist id="bankOptions">
                                     @foreach($defaultBanks as $bank)
@@ -257,12 +257,12 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-person-badge"></i></span>
-                                <input type="text" 
-                                       class="form-control @error('bank_account_name') is-invalid @enderror" 
-                                       id="bank_account_name" 
-                                       name="bank_account_name" 
-                                       value="{{ old('bank_account_name') }}" 
-                                       placeholder="e.g. Deputy Provincial Director - Agriculture" 
+                                <input type="text"
+                                       class="form-control @error('bank_account_name') is-invalid @enderror"
+                                       id="bank_account_name"
+                                       name="bank_account_name"
+                                       value="{{ old('bank_account_name') }}"
+                                       placeholder="e.g. Deputy Provincial Director - Agriculture"
                                        required>
                                 @error('bank_account_name')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -278,12 +278,12 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-credit-card-2-front-fill"></i></span>
-                                <input type="text" 
-                                       class="form-control font-monospace @error('account_number') is-invalid @enderror" 
-                                       id="account_number" 
-                                       name="account_number" 
-                                       value="{{ old('account_number') }}" 
-                                       placeholder="e.g. 000789456123" 
+                                <input type="text"
+                                       class="form-control font-monospace @error('account_number') is-invalid @enderror"
+                                       id="account_number"
+                                       name="account_number"
+                                       value="{{ old('account_number') }}"
+                                       placeholder="e.g. 000789456123"
                                        required>
                                 @error('account_number')
                                     <div class="invalid-feedback">{{ $message }}</div>

@@ -18,53 +18,67 @@ class InstitutionController extends Controller
     }
 
     /**
-     * Display a listing of registered institutions.
+     * Display a listing of registered institutions – hierarchical + flat views.
      */
     public function index(Request $request)
     {
-        $query = Institution::query();
+        $search   = $request->input('search');
+        $typeFilter = $request->input('institution_type');
+        $statusFilter = $request->input('status');
+        $bankFilter = $request->input('bank_name');
+        $viewMode = $request->input('view', 'hierarchy'); // 'hierarchy' | 'flat'
 
-        // Search filter
-        if ($search = $request->input('search')) {
+        $query = Institution::with('parent')
+            ->withCount(['allocationDistributions', 'users']);
+
+        if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('vote_code', 'like', "%{$search}%")
                   ->orWhere('finance_code', 'like', "%{$search}%")
                   ->orWhere('code', 'like', "%{$search}%")
                   ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('phone_number', 'like', "%{$search}%")
-                  ->orWhere('bank_name', 'like', "%{$search}%")
-                  ->orWhere('account_number', 'like', "%{$search}%");
+                  ->orWhere('head_name', 'like', "%{$search}%")
+                  ->orWhere('head_title', 'like', "%{$search}%");
             });
         }
 
-        // Status filter
-        if ($request->filled('status')) {
-            $query->where('is_active', $request->input('status') === '1');
+        if ($typeFilter) {
+            $query->where('institution_type', $typeFilter);
         }
 
-        // Bank filter
-        if ($bank = $request->input('bank_name')) {
-            $query->where('bank_name', $bank);
+        if ($statusFilter !== null && $statusFilter !== '') {
+            $query->where('is_active', $statusFilter === '1');
         }
 
-        $sort = $request->input('sort', 'name');
-        $dir = $request->input('dir', 'asc');
-        $query->orderBy($sort, $dir);
+        if ($bankFilter) {
+            $query->where('bank_name', $bankFilter);
+        }
 
-        $institutions = $query->withCount(['allocationDistributions', 'users'])->paginate(15)->appends($request->query());
+        // For hierarchy view, only show top-level (parents load children separately)
+        if ($viewMode === 'hierarchy' && !$search && !$typeFilter) {
+            $query->whereNull('parent_id');
+        }
 
-        // Overview metrics
-        $totalCount = Institution::count();
-        $activeCount = Institution::where('is_active', true)->count();
-        $withBankCount = Institution::whereNotNull('account_number')->where('account_number', '!=', '')->count();
-        $uniqueBanks = Institution::whereNotNull('bank_name')->where('bank_name', '!=', '')->distinct()->pluck('bank_name')->sort();
+        $query->orderByRaw("CAST(REGEXP_REPLACE(IFNULL(vote_code,'999'), '[^0-9]', '') AS UNSIGNED) ASC, vote_code ASC, name ASC");
+
+        $institutions = $query->paginate(30)->appends($request->query());
+
+        // Metrics
+        $totalCount     = Institution::count();
+        $activeCount    = Institution::where('is_active', true)->count();
+        $withBankCount  = Institution::whereNotNull('account_number')->where('account_number', '!=', '')->count();
+        $uniqueBanks    = Institution::whereNotNull('bank_name')->where('bank_name', '!=', '')->distinct()->pluck('bank_name')->sort()->values();
+        $typeCounts     = Institution::selectRaw('institution_type, COUNT(*) as cnt')->groupBy('institution_type')->pluck('cnt', 'institution_type');
 
         return view('institutions.index', compact(
             'institutions',
             'totalCount',
             'activeCount',
             'withBankCount',
-            'uniqueBanks'
+            'uniqueBanks',
+            'typeCounts',
+            'viewMode'
         ));
     }
 
@@ -127,7 +141,7 @@ class InstitutionController extends Controller
         });
 
         return redirect()->route('institutions.show', $institution)
-            ->with('success', "Institution '{$institution->name}' has been successfully registered with Finance Code: {$institution->finance_code}.");
+            ->with('success', "Institution '{$institution->name}' has been successfully registered with Financial Head: {$institution->finance_code}.");
     }
 
     /**

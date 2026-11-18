@@ -8,6 +8,9 @@ use App\Http\Controllers\SupplementaryAllocationController;
 use App\Http\Controllers\AllocationDistributionController;
 use App\Http\Controllers\AllocationRevisionController;
 use App\Http\Controllers\InstitutionController;
+use App\Http\Controllers\InstitutionImprestRequestController;
+use App\Http\Controllers\TodImprestController;
+use App\Http\Controllers\TodImprestTypeController;
 
 /*
 |--------------------------------------------------------------------------
@@ -59,4 +62,31 @@ Route::middleware(['auth'])->group(function () {
 
     // Institutions Management & Registration
     Route::resource('institutions', InstitutionController::class)->names('institutions');
+
+    // Imprest Management Module (4-Step Workflow: Request -> Certify -> Check Availability -> Issue)
+    Route::get('imprests/api/availability', [InstitutionImprestRequestController::class, 'apiAvailability'])
+        ->name('imprests.api.availability');
+    Route::resource('imprests', InstitutionImprestRequestController::class)->names('imprests');
+    Route::post('imprests/{imprest}/certify', [InstitutionImprestRequestController::class, 'certify'])
+        ->name('imprests.certify');
+    Route::post('imprests/{imprest}/verify', [InstitutionImprestRequestController::class, 'verify'])
+        ->name('imprests.verify');
+    Route::post('imprests/{imprest}/issue', [InstitutionImprestRequestController::class, 'issue'])
+        ->name('imprests.issue');
+    Route::post('imprests/{imprest}/reject', [InstitutionImprestRequestController::class, 'reject'])
+        ->name('imprests.reject');
+    Route::get('imprests/{imprest}/voucher', [InstitutionImprestRequestController::class, 'voucher'])
+        ->name('imprests.voucher');
+
+    // Imprest from TOD (National Treasury Operations Department) Module
+    Route::resource('tod-imprests', TodImprestController::class)->names('tod-imprests');
+    Route::post('tod-imprests/{tod_imprest}/receipts', [TodImprestController::class, 'storeReceipt'])
+        ->name('tod-imprests.receipts.store');
+    Route::get('tod-imprests/receipts/{receipt}/voucher', [TodImprestController::class, 'printReceiptVoucher'])
+        ->name('tod-imprests.receipts.voucher');
+
+    // TOD Imprest Types & Sub-Types Management (Admin)
+    Route::get('tod-imprest-types/api/sub-types/{parentId}', [TodImprestTypeController::class, 'apiSubTypes'])
+        ->name('tod-imprest-types.api.sub-types');
+    Route::resource('tod-imprest-types', TodImprestTypeController::class)->names('tod-imprest-types');
 });

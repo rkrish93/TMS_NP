@@ -47,10 +47,14 @@ class AuthController extends Controller
     public function quickLogin(Request $request, $role)
     {
         $emailMap = [
-            'admin' => 'admin@npc.gov.lk',
-            'approver' => 'approver@npc.gov.lk',
-            'officer' => 'officer@npc.gov.lk',
-            'institution' => 'rdhs.jaffna@npc.gov.lk',
+            'admin'           => 'admin@npc.gov.lk',
+            'treasury-admin'  => 'admin@npc.gov.lk',
+            'approver'        => 'approver@npc.gov.lk',
+            'officer'         => 'officer@npc.gov.lk',
+            'treasury-user'   => 'officer@npc.gov.lk',
+            'institute-admin' => 'rdhs.admin@npc.gov.lk',
+            'institute-user'  => 'rdhs.jaffna@npc.gov.lk',
+            'institution'     => 'rdhs.jaffna@npc.gov.lk',
         ];
 
         $email = $emailMap[$role] ?? 'admin@npc.gov.lk';

@@ -49,4 +49,24 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Institution::class);
     }
+
+    public function isTreasuryAdmin(): bool
+    {
+        return $this->hasRole(['Provincial Treasury Admin', 'Approver']);
+    }
+
+    public function isTreasuryUser(): bool
+    {
+        return $this->hasRole(['Budget Officer', 'Treasury User', 'Provincial Treasury Admin', 'Approver']);
+    }
+
+    public function isInstituteAdmin(): bool
+    {
+        return $this->hasRole(['Institution Admin', 'Provincial Treasury Admin']);
+    }
+
+    public function isInstituteUser(): bool
+    {
+        return $this->hasRole(['Institution User', 'Institution Admin', 'Provincial Treasury Admin']);
+    }
 }

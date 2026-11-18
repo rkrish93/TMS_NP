@@ -51,13 +51,14 @@ class FinancialBalanceServiceTest extends TestCase
         $this->assertGreaterThanOrEqual(0, $remaining);
     }
 
-    public function test_it_provides_summary_for_all_32_institutions()
+    public function test_it_provides_summary_for_all_institutions()
     {
         $fy = FinancialYear::where('year', 2026)->first();
         $summary = $this->service->institutionWiseSummary(['financial_year_id' => $fy->id]);
 
-        $this->assertEquals(32, $summary['total_institutions']);
-        $this->assertCount(32, $summary['institutions']);
+        $expectedCount = Institution::count();
+        $this->assertEquals($expectedCount, $summary['total_institutions']);
+        $this->assertCount($expectedCount, $summary['institutions']);
         $this->assertGreaterThan(0, $summary['total_distributed']);
     }
 }

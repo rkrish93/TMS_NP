@@ -78,11 +78,11 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-bank"></i></span>
-                                <input type="text" 
-                                       class="form-control @error('name') is-invalid @enderror" 
-                                       id="name" 
-                                       name="name" 
-                                       value="{{ old('name', $institution->name) }}" 
+                                <input type="text"
+                                       class="form-control @error('name') is-invalid @enderror"
+                                       id="name"
+                                       name="name"
+                                       value="{{ old('name', $institution->name) }}"
                                        required>
                                 @error('name')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -90,18 +90,18 @@
                             </div>
                         </div>
 
-                        <!-- Finance Code -->
+                        <!-- Financial Head -->
                         <div class="col-md-6">
                             <label for="finance_code" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
                                 Finance / Treasury Code <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-tag-fill"></i></span>
-                                <input type="text" 
-                                       class="form-control text-uppercase @error('finance_code') is-invalid @enderror" 
-                                       id="finance_code" 
-                                       name="finance_code" 
-                                       value="{{ old('finance_code', $institution->finance_code ?: $institution->code) }}" 
+                                <input type="text"
+                                       class="form-control text-uppercase @error('finance_code') is-invalid @enderror"
+                                       id="finance_code"
+                                       name="finance_code"
+                                       value="{{ old('finance_code', $institution->finance_code ?: $institution->code) }}"
                                        style="letter-spacing: 0.5px;"
                                        required>
                                 @error('finance_code')
@@ -113,12 +113,12 @@
                         <!-- Active Status Checkbox -->
                         <div class="col-md-6 d-flex align-items-center pt-md-3">
                             <div class="form-check form-switch mt-2">
-                                <input class="form-check-input" 
-                                       type="checkbox" 
-                                       role="switch" 
-                                       id="is_active" 
-                                       name="is_active" 
-                                       value="1" 
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       role="switch"
+                                       id="is_active"
+                                       name="is_active"
+                                       value="1"
                                        {{ old('is_active', $institution->is_active) ? 'checked' : '' }}>
                                 <label class="form-check-label fw-semibold text-dark ms-1" for="is_active" style="font-size: 0.85rem;">
                                     Active for Fund Distributions
@@ -134,10 +134,10 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-geo-alt-fill"></i></span>
-                                <textarea class="form-control @error('address') is-invalid @enderror" 
-                                          id="address" 
-                                          name="address" 
-                                          rows="2" 
+                                <textarea class="form-control @error('address') is-invalid @enderror"
+                                          id="address"
+                                          name="address"
+                                          rows="2"
                                           required>{{ old('address', $institution->address) }}</textarea>
                                 @error('address')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -167,11 +167,11 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-envelope-at-fill"></i></span>
-                                <input type="email" 
-                                       class="form-control @error('email') is-invalid @enderror" 
-                                       id="email" 
-                                       name="email" 
-                                       value="{{ old('email', $institution->email) }}" 
+                                <input type="email"
+                                       class="form-control @error('email') is-invalid @enderror"
+                                       id="email"
+                                       name="email"
+                                       value="{{ old('email', $institution->email) }}"
                                        required>
                                 @error('email')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -186,11 +186,11 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-telephone"></i></span>
-                                <input type="text" 
-                                       class="form-control @error('phone_number') is-invalid @enderror" 
-                                       id="phone_number" 
-                                       name="phone_number" 
-                                       value="{{ old('phone_number', $institution->phone_number) }}" 
+                                <input type="text"
+                                       class="form-control @error('phone_number') is-invalid @enderror"
+                                       id="phone_number"
+                                       name="phone_number"
+                                       value="{{ old('phone_number', $institution->phone_number) }}"
                                        required>
                                 @error('phone_number')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -227,11 +227,11 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-bank2"></i></span>
-                                <input class="form-control @error('bank_name') is-invalid @enderror" 
-                                       list="bankOptions" 
-                                       id="bank_name" 
-                                       name="bank_name" 
-                                       value="{{ old('bank_name', $institution->bank_name) }}" 
+                                <input class="form-control @error('bank_name') is-invalid @enderror"
+                                       list="bankOptions"
+                                       id="bank_name"
+                                       name="bank_name"
+                                       value="{{ old('bank_name', $institution->bank_name) }}"
                                        required>
                                 <datalist id="bankOptions">
                                     @foreach($defaultBanks as $bank)
@@ -251,11 +251,11 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-person-badge"></i></span>
-                                <input type="text" 
-                                       class="form-control @error('bank_account_name') is-invalid @enderror" 
-                                       id="bank_account_name" 
-                                       name="bank_account_name" 
-                                       value="{{ old('bank_account_name', $institution->bank_account_name) }}" 
+                                <input type="text"
+                                       class="form-control @error('bank_account_name') is-invalid @enderror"
+                                       id="bank_account_name"
+                                       name="bank_account_name"
+                                       value="{{ old('bank_account_name', $institution->bank_account_name) }}"
                                        required>
                                 @error('bank_account_name')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -270,11 +270,11 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-credit-card-2-front-fill"></i></span>
-                                <input type="text" 
-                                       class="form-control font-monospace @error('account_number') is-invalid @enderror" 
-                                       id="account_number" 
-                                       name="account_number" 
-                                       value="{{ old('account_number', $institution->account_number) }}" 
+                                <input type="text"
+                                       class="form-control font-monospace @error('account_number') is-invalid @enderror"
+                                       id="account_number"
+                                       name="account_number"
+                                       value="{{ old('account_number', $institution->account_number) }}"
                                        required>
                                 @error('account_number')
                                     <div class="invalid-feedback">{{ $message }}</div>

@@ -26,7 +26,7 @@
             </div>
             <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
                 <div class="d-inline-flex flex-column align-items-lg-end bg-white bg-opacity-10 px-3 py-2 rounded-3 border border-white border-opacity-20">
-                    <span class="text-warning fw-semibold" style="font-size: 0.72rem; letter-spacing: 1px;">ACTIVE FINANCIAL AUDIT YEAR</span>
+                    <span class="text-warning fw-semibold" style="font-size: 0.72rem; letter-spacing: 1px;">ACTIVE FINANCIAL YEAR</span>
                     <span class="text-white fw-bold fs-5">{{ $selectedYear ? $selectedYear->year : '2026' }}</span>
                     <span class="text-white text-opacity-75" style="font-size: 0.72rem;">
                         <i class="bi bi-clock-history me-1"></i>Updated: {{ now()->format('d M Y, h:i A') }}

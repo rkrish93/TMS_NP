@@ -99,10 +99,10 @@
                 <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">SEARCH</label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
-                    <input type="text" 
-                           name="search" 
-                           class="form-control" 
-                           placeholder="Search by Name, Finance Code, Email, Phone, Account No..." 
+                    <input type="text"
+                           name="search"
+                           class="form-control"
+                           placeholder="Search by Name, Financial Head, Email, Phone, Account No..."
                            value="{{ request('search') }}">
                 </div>
             </div>
@@ -141,7 +141,7 @@
             <table class="table gov-table mb-0 align-middle">
                 <thead>
                     <tr>
-                        <th style="width: 120px;">Finance Code</th>
+                        <th style="width: 120px;">Financial Head</th>
                         <th>Institution & Address</th>
                         <th>Official Contact</th>
                         <th>Banking & Settlement Details</th>
@@ -152,7 +152,7 @@
                 <tbody>
                     @forelse($institutions as $inst)
                         <tr>
-                            <!-- Finance Code -->
+                            <!-- Financial Head -->
                             <td>
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1" style="font-size: 0.8rem; letter-spacing: 0.5px;">
                                     {{ $inst->display_code }}
@@ -227,21 +227,21 @@
                             <!-- Actions -->
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm">
-                                    <a href="{{ route('institutions.show', $inst) }}" 
-                                       class="btn btn-outline-primary" 
+                                    <a href="{{ route('institutions.show', $inst) }}"
+                                       class="btn btn-outline-primary"
                                        title="View Full Profile">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    <a href="{{ route('institutions.edit', $inst) }}" 
-                                       class="btn btn-outline-secondary" 
+                                    <a href="{{ route('institutions.edit', $inst) }}"
+                                       class="btn btn-outline-secondary"
                                        title="Edit Details">
                                         <i class="bi bi-pencil"></i>
                                     </a>
                                     @if($inst->allocation_distributions_count == 0 && $inst->users_count == 0)
-                                        <button type="button" 
-                                                class="btn btn-outline-danger" 
-                                                data-bs-toggle="modal" 
-                                                data-bs-target="#deleteModal{{ $inst->id }}" 
+                                        <button type="button"
+                                                class="btn btn-outline-danger"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#deleteModal{{ $inst->id }}"
                                                 title="Delete Institution">
                                             <i class="bi bi-trash"></i>
                                         </button>

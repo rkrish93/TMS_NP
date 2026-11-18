@@ -25,7 +25,7 @@
                 @endif
             </div>
             <div class="text-muted mt-1" style="font-size: 0.85rem;">
-                Finance Code: <strong class="font-monospace text-primary">{{ $institution->display_code }}</strong> | Northern Provincial Council
+                Financial Head: <strong class="font-monospace text-primary">{{ $institution->display_code }}</strong> | Northern Provincial Council
             </div>
         </div>
         <div class="d-flex gap-2">

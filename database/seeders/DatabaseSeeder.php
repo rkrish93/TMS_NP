@@ -475,5 +475,12 @@ class DatabaseSeeder extends Seeder
                 'performed_at' => '2026-01-20 11:15:00',
             ]
         );
+
+        // 9. Imprest Roles & Workflow Seeder
+        $this->call(ImprestRoleSeeder::class);
+
+        // 10. Imprest from TOD Seeder (National Treasury Inflows)
+        $this->call(TodImprestTypeSeeder::class);
+        $this->call(TodImprestSeeder::class);
     }
 }
