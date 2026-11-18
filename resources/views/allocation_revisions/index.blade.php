@@ -60,7 +60,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-3">
+        <div class="mt-3 pt-3 border-top">
             {{ $revisions->links() }}
         </div>
     </div>

@@ -7,6 +7,7 @@ use App\Http\Controllers\BudgetAllocationController;
 use App\Http\Controllers\SupplementaryAllocationController;
 use App\Http\Controllers\AllocationDistributionController;
 use App\Http\Controllers\AllocationRevisionController;
+use App\Http\Controllers\InstitutionController;
 
 /*
 |--------------------------------------------------------------------------
@@ -55,4 +56,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Allocation Revisions
     Route::resource('allocation-revisions', AllocationRevisionController::class)->names('allocation-revisions');
+
+    // Institutions Management & Registration
+    Route::resource('institutions', InstitutionController::class)->names('institutions');
 });

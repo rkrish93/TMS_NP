@@ -133,7 +133,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-3">
+        <div class="mt-3 pt-3 border-top">
             {{ $allocations->links() }}
         </div>
     </div>

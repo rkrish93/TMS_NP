@@ -323,6 +323,45 @@
             border-radius: 20px;
         }
 
+        /* Pagination Component Styling */
+        .pagination {
+            margin-bottom: 0;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .pagination .page-item .page-link {
+            color: var(--npc-primary);
+            border: 1px solid var(--npc-border);
+            border-radius: 6px;
+            padding: 0.35rem 0.75rem;
+            font-size: 0.82rem;
+            font-weight: 500;
+            transition: all 0.15s ease-in-out;
+            box-shadow: none;
+        }
+
+        .pagination .page-item .page-link:hover {
+            background-color: #f1f5f9;
+            color: var(--npc-primary-light);
+            border-color: #cbd5e1;
+        }
+
+        .pagination .page-item.active .page-link {
+            background-color: var(--npc-primary);
+            border-color: var(--npc-primary);
+            color: #ffffff;
+            font-weight: 600;
+            box-shadow: 0 2px 4px rgba(14, 41, 66, 0.2);
+        }
+
+        .pagination .page-item.disabled .page-link {
+            color: #94a3b8;
+            background-color: #f8fafc;
+            border-color: var(--npc-border);
+        }
+
         /* Footer */
         .gov-footer {
             margin-top: auto;
@@ -389,10 +428,10 @@
                 <span>Allocation Revisions</span>
             </a>
 
-            <div class="nav-section-title">Governance & Audit</div>
-            <a href="{{ route('dashboard') }}#institutions-section" class="nav-link">
+            <div class="nav-section-title">Governance & Master Data</div>
+            <a href="{{ route('institutions.index') }}" class="nav-link {{ request()->routeIs('institutions.*') ? 'active' : '' }}">
                 <i class="bi bi-buildings"></i>
-                <span>32 Provincial Institutions</span>
+                <span>Provincial Institutions</span>
             </a>
             <a href="{{ route('dashboard') }}#approvals-section" class="nav-link">
                 <i class="bi bi-shield-check"></i>
@@ -478,6 +517,8 @@
                         <li><a class="dropdown-item" href="{{ route('supplementary-allocations.create') }}"><i class="bi bi-file-earmark-plus me-2 text-success"></i>Supplementary Allocation</a></li>
                         <li><a class="dropdown-item" href="{{ route('allocation-distributions.create') }}"><i class="bi bi-diagram-3 me-2 text-warning"></i>Allocation Distribution</a></li>
                         <li><a class="dropdown-item" href="{{ route('allocation-revisions.create') }}"><i class="bi bi-pencil-square me-2 text-info"></i>Allocation Revision</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="{{ route('institutions.create') }}"><i class="bi bi-building-add me-2 text-danger"></i>Register Institution</a></li>
                     </ul>
                 </div>
             </div>

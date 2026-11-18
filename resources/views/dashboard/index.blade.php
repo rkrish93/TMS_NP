@@ -516,6 +516,12 @@
                             <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
                             <input type="text" id="institutionSearchInput" class="form-control" placeholder="Search 32 institutions...">
                         </div>
+                        <a href="{{ route('institutions.create') }}" class="btn btn-sm btn-outline-primary text-nowrap" style="font-size: 0.78rem;">
+                            <i class="bi bi-building-add me-1"></i> Register Institution
+                        </a>
+                        <a href="{{ route('institutions.index') }}" class="btn btn-sm btn-outline-secondary text-nowrap" style="font-size: 0.78rem;">
+                            <i class="bi bi-list-ul me-1"></i> Manage Directory
+                        </a>
                         <a href="{{ route('allocation-distributions.create') }}" class="btn btn-sm btn-primary text-nowrap" style="font-size: 0.78rem;">
                             <i class="bi bi-diagram-3-fill me-1"></i> Distribute Funds
                         </a>

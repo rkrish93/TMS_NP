@@ -128,10 +128,21 @@ class DatabaseSeeder extends Seeder
         ];
 
         $institutions = [];
-        foreach ($institutionsData as $item) {
+        foreach ($institutionsData as $idx => $item) {
+            $slug = strtolower(str_replace(['-', ' '], ['', ''], $item['code']));
             $institutions[$item['code']] = Institution::firstOrCreate(
                 ['code' => $item['code']],
-                ['name' => $item['name'], 'address' => $item['address'], 'is_active' => true]
+                [
+                    'name'              => $item['name'],
+                    'finance_code'      => $item['code'],
+                    'address'           => $item['address'],
+                    'email'             => $slug . '@np.gov.lk',
+                    'phone_number'      => '+94 21 222 ' . str_pad(($idx + 1) * 37 % 10000, 4, '0', STR_PAD_LEFT),
+                    'bank_name'         => ($idx % 3 === 0) ? "People's Bank" : 'Bank of Ceylon',
+                    'bank_account_name' => $item['name'] . ' Official Account',
+                    'account_number'    => '704' . str_pad(($idx + 1) * 234567 % 10000000, 7, '0', STR_PAD_LEFT),
+                    'is_active'         => true,
+                ]
             );
         }
 
