@@ -172,7 +172,7 @@
                         <option value="">All Provincial Institutions</option>
                         @foreach($institutions as $inst)
                             <option value="{{ $inst->id }}" {{ request('institution_id') == $inst->id ? 'selected' : '' }}>
-                                {{ $inst->vote_code ? $inst->vote_code . ' - ' : '' }}{{ $inst->name }}
+                                {{ ($inst->head_no ?? $inst->vote_code) ? ($inst->head_no ?? $inst->vote_code) . ' - ' : '' }}{{ $inst->name }}
                             </option>
                         @endforeach
                     </select>
@@ -231,7 +231,7 @@
                             <!-- Institution & Purpose -->
                             <td>
                                 <div class="fw-semibold text-dark" style="font-size: 0.85rem;">
-                                    <span class="badge bg-light text-dark border me-1">{{ $req->institution->vote_code ?? $req->institution->code }}</span>
+                                    <span class="badge bg-light text-dark border me-1">{{ $req->institution->head_no ?? $req->institution->vote_code }}</span>
                                     {{ $req->institution->name }}
                                 </div>
                                 <div class="text-muted text-truncate" style="max-width: 280px; font-size: 0.78rem;" title="{{ $req->description }}">

@@ -71,14 +71,14 @@
                             </label>
                             @if(!$isTreasury && Auth::user()->institution_id)
                                 <input type="hidden" name="institution_id" id="institution_id" value="{{ Auth::user()->institution_id }}">
-                                <input type="text" class="form-control bg-light" value="{{ Auth::user()->institution->name }} ({{ Auth::user()->institution->vote_code ?? Auth::user()->institution->code }})" readonly>
+                                <input type="text" class="form-control bg-light" value="{{ Auth::user()->institution->name }} (Head {{ Auth::user()->institution->head_no ?? Auth::user()->institution->vote_code }})" readonly>
                                 <small class="text-muted" style="font-size: 0.72rem;">Locked to your assigned government institution.</small>
                             @else
                                 <select name="institution_id" id="institution_id" class="form-select @error('institution_id') is-invalid @enderror" required>
                                     <option value="">Select Institution...</option>
                                     @foreach($institutions as $inst)
                                         <option value="{{ $inst->id }}" {{ old('institution_id', $defaultInstitutionId) == $inst->id ? 'selected' : '' }}>
-                                            {{ $inst->vote_code ? $inst->vote_code . ' - ' : '' }}{{ $inst->name }}
+                                            {{ ($inst->head_no ?? $inst->vote_code) ? ($inst->head_no ?? $inst->vote_code) . ' - ' : '' }}{{ $inst->name }}
                                         </option>
                                     @endforeach
                                 </select>

@@ -44,6 +44,9 @@ class InstitutionRegistrationTest extends TestCase
         $response->assertSee('Official Email Address');
         $response->assertSee('Official Phone / Contact Number');
         $response->assertSee('Bank Name');
+        $response->assertSee('Branch Name');
+        $response->assertSee('Bank of Ceylon');
+        $response->assertSee("People&#039;s Bank", false);
         $response->assertSee('Bank Account Name');
         $response->assertSee('Bank Account Number');
     }
@@ -54,11 +57,14 @@ class InstitutionRegistrationTest extends TestCase
 
         $payload = [
             'name'              => 'Provincial Department of Fishery - Northern Province',
-            'finance_code'      => $uniqueCode,
+            'head_no'           => $uniqueCode,
+            'institution_type'  => 'provincial_department',
+            'hod_designation'   => 'Provincial Director',
             'address'           => 'Beach Road, Gurunagar, Jaffna',
             'email'             => 'fishery.np@np.gov.lk',
             'phone_number'      => '+94 21 222 9988',
             'bank_name'         => 'Bank of Ceylon',
+            'branch_name'       => 'Jaffna Main Branch',
             'bank_account_name' => 'Provincial Director - Fisheries NP',
             'account_number'    => '704987654321',
             'is_active'         => '1',
@@ -66,14 +72,18 @@ class InstitutionRegistrationTest extends TestCase
 
         $response = $this->actingAs($this->user)->post(route('institutions.store'), $payload);
 
-        $institution = Institution::where('finance_code', $uniqueCode)->first();
+        $institution = Institution::where('head_no', $uniqueCode)->first();
         $this->assertNotNull($institution);
         $this->assertEquals('Provincial Department of Fishery - Northern Province', $institution->name);
-        $this->assertEquals($uniqueCode, $institution->code);
+        $this->assertEquals($uniqueCode, $institution->head_no);
+        $this->assertEquals($uniqueCode, $institution->vote_code);
+        $this->assertEquals($uniqueCode, $institution->financial_head_no);
+        $this->assertEquals('Provincial Director', $institution->hod_designation);
         $this->assertEquals('Beach Road, Gurunagar, Jaffna', $institution->address);
         $this->assertEquals('fishery.np@np.gov.lk', $institution->email);
         $this->assertEquals('+94 21 222 9988', $institution->phone_number);
         $this->assertEquals('Bank of Ceylon', $institution->bank_name);
+        $this->assertEquals('Jaffna Main Branch', $institution->branch_name);
         $this->assertEquals('Provincial Director - Fisheries NP', $institution->bank_account_name);
         $this->assertEquals('704987654321', $institution->account_number);
         $this->assertTrue($institution->is_active);
@@ -95,7 +105,7 @@ class InstitutionRegistrationTest extends TestCase
 
         $response->assertSessionHasErrors([
             'name',
-            'finance_code',
+            'vote_code',
             'address',
             'email',
             'phone_number',
@@ -112,7 +122,7 @@ class InstitutionRegistrationTest extends TestCase
 
         $payload = [
             'name'              => 'Another Institution',
-            'finance_code'      => $existing->finance_code ?: $existing->code,
+            'vote_code'         => $existing->vote_code,
             'address'           => 'Main Street, Jaffna',
             'email'             => 'duplicate@np.gov.lk',
             'phone_number'      => '+94 21 222 1111',
@@ -122,14 +132,14 @@ class InstitutionRegistrationTest extends TestCase
         ];
 
         $response = $this->actingAs($this->user)->post(route('institutions.store'), $payload);
-        $response->assertSessionHasErrors(['finance_code']);
+        $response->assertSessionHasErrors(['vote_code']);
     }
 
     public function test_institution_registration_validates_email_format(): void
     {
         $payload = [
             'name'              => 'Sample Office',
-            'finance_code'      => 'SMPL-' . time(),
+            'vote_code'         => 'SMPL-' . time(),
             'address'           => 'Main Street, Jaffna',
             'email'             => 'not-a-valid-email',
             'phone_number'      => '+94 21 222 1111',
@@ -152,7 +162,7 @@ class InstitutionRegistrationTest extends TestCase
         $response->assertSee($institution->name);
 
         // Search by Financial Head
-        $searchResponse = $this->actingAs($this->user)->get(route('institutions.index', ['search' => $institution->code]));
+        $searchResponse = $this->actingAs($this->user)->get(route('institutions.index', ['search' => $institution->vote_code]));
         $searchResponse->assertStatus(200);
         $searchResponse->assertSee($institution->name);
     }
@@ -171,8 +181,8 @@ class InstitutionRegistrationTest extends TestCase
     {
         $institution = Institution::create([
             'name'              => 'Original Name',
-            'code'              => 'ORIG-' . time(),
-            'finance_code'      => 'ORIG-' . time(),
+            'head_no'           => 'ORIG-' . time(),
+            'hod_designation'   => 'Assistant Director',
             'address'           => 'Original Address',
             'email'             => 'orig@np.gov.lk',
             'phone_number'      => '+94 21 222 0000',
@@ -182,10 +192,11 @@ class InstitutionRegistrationTest extends TestCase
             'is_active'         => true,
         ]);
 
-        $newFinanceCode = 'UPD-' . time();
+        $newHeadNo = 'UPD-' . time();
         $updatePayload = [
             'name'              => 'Updated Institution Name',
-            'finance_code'      => $newFinanceCode,
+            'head_no'           => $newHeadNo,
+            'hod_designation'   => 'Provincial Director',
             'address'           => 'Updated Address, Kilinochchi',
             'email'             => 'updated@np.gov.lk',
             'phone_number'      => '+94 21 228 1111',
@@ -200,8 +211,126 @@ class InstitutionRegistrationTest extends TestCase
 
         $institution->refresh();
         $this->assertEquals('Updated Institution Name', $institution->name);
-        $this->assertEquals($newFinanceCode, $institution->finance_code);
+        $this->assertEquals($newHeadNo, $institution->head_no);
+        $this->assertEquals($newHeadNo, $institution->vote_code);
+        $this->assertEquals('Provincial Director', $institution->hod_designation);
         $this->assertEquals("People's Bank", $institution->bank_name);
         $this->assertEquals('0869999999', $institution->account_number);
+    }
+
+    public function test_institution_index_displays_all_nine_required_fields(): void
+    {
+        $uniqueCode = 'TST-' . time();
+        $institution = Institution::create([
+            'name'              => 'Provincial Dept. of Test Fields Verification',
+            'head_no'           => $uniqueCode,
+            'hod_designation'   => 'Provincial Director',
+            'institution_type'  => 'provincial_department',
+            'address'           => '100 Temple Road, Nallur, Jaffna',
+            'email'             => 'testfields.np@np.gov.lk',
+            'phone_number'      => '+94 21 222 7777',
+            'bank_name'         => 'Bank of Ceylon',
+            'bank_account_name' => 'Provincial Director - Test Fields',
+            'account_number'    => '704999888111',
+            'is_active'         => true,
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('institutions.index', ['search' => 'Verification']));
+        $response->assertStatus(200);
+
+        // 1. Financial Head No
+        $response->assertSee('Financial Head No');
+        $response->assertSee($uniqueCode);
+
+        // 2. Institution Name
+        $response->assertSee('Institution Name');
+        $response->assertSee('Provincial Dept. of Test Fields Verification');
+
+        // 3. Institution Type
+        $response->assertSee('Institution Type');
+        $response->assertSee('Provincial Department');
+
+        // 4. Postal Address
+        $response->assertSee('Postal Address');
+        $response->assertSee('100 Temple Road, Nallur, Jaffna');
+
+        // 5. Email & Phone Number
+        $response->assertSee('testfields.np@np.gov.lk');
+        $response->assertSee('+94 21 222 7777');
+
+        // 6. Bank Name
+        $response->assertSee('Bank Name');
+        $response->assertSee('Bank of Ceylon');
+
+        // 7. Account Holder Name
+        $response->assertSee('Account Holder Name');
+        $response->assertSee('Provincial Director - Test Fields');
+
+        // 8. Account Number
+        $response->assertSee('Account Number');
+        $response->assertSee('704999888111');
+    }
+
+    public function test_only_four_approved_institution_types_are_supported(): void
+    {
+        $types = Institution::institutionTypes();
+        $this->assertCount(4, $types);
+        $this->assertEquals([
+            'provincial_ministry'   => 'Provincial Ministry',
+            'provincial_department' => 'Provincial Department',
+            'cs_cluster'            => 'CS Cluster',
+            'governor_cluster'      => 'Governor cluster',
+        ], $types);
+
+        // Verify registration view displays exactly these 4 options
+        $response = $this->actingAs($this->user)->get(route('institutions.create'));
+        $response->assertStatus(200);
+        $response->assertSee('Provincial Ministry');
+        $response->assertSee('Provincial Department');
+        $response->assertSee('CS Cluster');
+        $response->assertSee('Governor cluster');
+
+        // Test registering with cs_cluster
+        $csPayload = [
+            'name'              => 'CS Audit Division',
+            'vote_code'         => 'CS-AUD-' . time(),
+            'institution_type'  => 'cs_cluster',
+            'address'           => 'Kaithady, Jaffna',
+            'email'             => 'csaudit@np.gov.lk',
+            'phone_number'      => '+94 21 222 8888',
+            'bank_name'         => 'Bank of Ceylon',
+            'branch_name'       => 'Kaithady Branch',
+            'bank_account_name' => 'CS Audit Officer',
+            'account_number'    => '704888999000',
+        ];
+        $postRes = $this->actingAs($this->user)->post(route('institutions.store'), $csPayload);
+        $this->assertDatabaseHas('institutions', [
+            'institution_type' => 'cs_cluster',
+            'email'            => 'csaudit@np.gov.lk',
+            'branch_name'      => 'Kaithady Branch',
+        ]);
+    }
+
+    public function test_bank_name_only_allows_boc_and_peoples_bank(): void
+    {
+        $banks = Institution::bankList();
+        $this->assertEquals(['Bank of Ceylon', "People's Bank"], $banks);
+
+        // Submitting with unauthorized bank should fail validation
+        $invalidPayload = [
+            'name'              => 'Unauthorized Bank Office',
+            'head_no'           => 'UBANK-' . time(),
+            'institution_type'  => 'provincial_department',
+            'address'           => 'Jaffna',
+            'email'             => 'ubank@np.gov.lk',
+            'phone_number'      => '+94 21 222 3333',
+            'bank_name'         => 'Commercial Bank of Ceylon',
+            'branch_name'       => 'Main Branch',
+            'bank_account_name' => 'UBank Officer',
+            'account_number'    => '1234567890',
+        ];
+
+        $response = $this->actingAs($this->user)->post(route('institutions.store'), $invalidPayload);
+        $response->assertSessionHasErrors(['bank_name']);
     }
 }

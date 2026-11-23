@@ -11,6 +11,7 @@ use App\Http\Controllers\InstitutionController;
 use App\Http\Controllers\InstitutionImprestRequestController;
 use App\Http\Controllers\TodImprestController;
 use App\Http\Controllers\TodImprestTypeController;
+use App\Http\Controllers\ProvincialGrantAllocationController;
 
 /*
 |--------------------------------------------------------------------------
@@ -21,7 +22,7 @@ use App\Http\Controllers\TodImprestTypeController;
 // Authentication Routes
 Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.post');
-Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+Route::match(['get', 'post'], '/logout', [AuthController::class, 'logout'])->name('logout');
 Route::get('/quick-login/{role}', [AuthController::class, 'quickLogin'])->name('quick-login');
 
 // Protected Routes
@@ -30,7 +31,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    // Budget Allocations
+    // Provincial Grant Allocations (NPC Annual Budget Envelope by Grant Type: Block Grant, PSDG, CBG, Other)
+    Route::resource('grant-allocations', ProvincialGrantAllocationController::class)->names('grant-allocations');
+    Route::post('grant-allocations/{year}/approve', [ProvincialGrantAllocationController::class, 'approve'])
+        ->name('grant-allocations.approve');
+
+    // Budget Allocations (Departmental Vote & Head Allocations)
     Route::resource('budget-allocations', BudgetAllocationController::class)->names('budget-allocations');
     Route::post('budget-allocations/{budget_allocation}/submit', [BudgetAllocationController::class, 'submit'])
         ->name('budget-allocations.submit');
@@ -89,4 +95,15 @@ Route::middleware(['auth'])->group(function () {
     Route::get('tod-imprest-types/api/sub-types/{parentId}', [TodImprestTypeController::class, 'apiSubTypes'])
         ->name('tod-imprest-types.api.sub-types');
     Route::resource('tod-imprest-types', TodImprestTypeController::class)->names('tod-imprest-types');
+
+    // User Management Module (NPC-TMS)
+    Route::patch('users/{user}/toggle-status', [\App\Http\Controllers\UserController::class, 'toggleStatus'])
+        ->name('users.toggle-status');
+    Route::post('users/{user}/reset-password', [\App\Http\Controllers\UserController::class, 'resetPassword'])
+        ->name('users.reset-password');
+    Route::resource('users', \App\Http\Controllers\UserController::class)->names('users');
+
+    // Roles and Permissions Module (Super Admin Only)
+    Route::get('roles-permissions', [\App\Http\Controllers\RolePermissionController::class, 'index'])
+        ->name('roles-permissions.index');
 });

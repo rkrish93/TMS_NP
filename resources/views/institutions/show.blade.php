@@ -93,17 +93,43 @@
                     <table class="table table-sm table-borderless mb-0">
                         <tbody>
                             <tr>
-                                <td class="text-muted fw-semibold" style="width: 170px; font-size: 0.85rem;">Official Name:</td>
+                                <td class="text-muted fw-semibold" style="width: 170px; font-size: 0.85rem;">Institution Name:</td>
                                 <td class="fw-bold text-dark" style="font-size: 0.85rem;">{{ $institution->name }}</td>
                             </tr>
                             <tr>
-                                <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Finance / Treasury Code:</td>
+                                <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Financial Head No:</td>
                                 <td>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1">
-                                        {{ $institution->display_code }}
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1 fw-bold">
+                                        {{ $institution->financial_head_no }}
                                     </span>
                                 </td>
                             </tr>
+                            <tr>
+                                <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Institution Type:</td>
+                                <td>
+                                    <span class="badge {{ $institution->type_badge_class }} px-2 py-1" style="font-size: 0.78rem;">
+                                        {{ $institution->type_label }}
+                                    </span>
+                                </td>
+                            </tr>
+                            @if($institution->parent)
+                                <tr>
+                                    <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Parent Ministry:</td>
+                                    <td class="text-dark" style="font-size: 0.85rem;">
+                                        <a href="{{ route('institutions.show', $institution->parent) }}" class="text-decoration-none">
+                                            {{ $institution->parent->name }} (Head {{ $institution->parent->financial_head_no }})
+                                        </a>
+                                    </td>
+                                </tr>
+                            @endif
+                            @if($institution->hod_designation)
+                                <tr>
+                                    <td class="text-muted fw-semibold" style="font-size: 0.85rem;">HOD Designation:</td>
+                                    <td class="text-dark" style="font-size: 0.85rem;">
+                                        <strong>{{ $institution->hod_designation }}</strong>
+                                    </td>
+                                </tr>
+                            @endif
                             <tr>
                                 <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Status:</td>
                                 <td>
@@ -115,9 +141,9 @@
                                 </td>
                             </tr>
                             <tr>
-                                <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Official Address:</td>
+                                <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Postal Address:</td>
                                 <td class="text-dark" style="font-size: 0.85rem;">
-                                    <i class="bi bi-geo-alt-fill text-danger me-1"></i>{{ $institution->address ?: 'Not provided' }}
+                                    <i class="bi bi-geo-alt-fill text-danger me-1"></i>{{ $institution->postal_address }}
                                 </td>
                             </tr>
                             <tr>
@@ -179,17 +205,22 @@
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-bank fs-4 text-warning"></i>
-                            <span class="fw-bold tracking-wide" style="font-size: 0.95rem; letter-spacing: 0.5px;">
-                                {{ $institution->bank_name ?: 'BANK OF CEYLON' }}
-                            </span>
+                            <div>
+                                <span class="fw-bold tracking-wide d-block" style="font-size: 0.95rem; letter-spacing: 0.5px;">
+                                    {{ $institution->bank_name ?: 'BANK OF CEYLON' }}
+                                </span>
+                                @if($institution->branch_name)
+                                    <small class="text-light opacity-75" style="font-size: 0.72rem;">{{ $institution->branch_name }}</small>
+                                @endif
+                            </div>
                         </div>
                         <span class="badge bg-warning text-dark fw-bold" style="font-size: 0.7rem;">OFFICIAL ACCOUNT</span>
                     </div>
 
                     <div class="mb-3">
-                        <small class="text-light opacity-75 d-block" style="font-size: 0.72rem; text-transform: uppercase;">Bank Account Name</small>
+                        <small class="text-light opacity-75 d-block" style="font-size: 0.72rem; text-transform: uppercase;">Account Holder Name</small>
                         <div class="fw-semibold text-white fs-6 text-truncate">
-                            {{ $institution->bank_account_name ?: $institution->name }}
+                            {{ $institution->account_holder_name ?: $institution->name }}
                         </div>
                     </div>
 
@@ -201,8 +232,8 @@
                             </span>
                         </div>
                         <div class="text-end">
-                            <small class="text-light opacity-75 d-block" style="font-size: 0.7rem;">INSTITUTION CODE</small>
-                            <span class="font-monospace fw-semibold">{{ $institution->display_code }}</span>
+                            <small class="text-light opacity-75 d-block" style="font-size: 0.7rem;">FINANCIAL HEAD NO</small>
+                            <span class="font-monospace fw-semibold">{{ $institution->financial_head_no }}</span>
                         </div>
                     </div>
                 </div>
@@ -211,12 +242,18 @@
                     <table class="table table-sm table-borderless mb-0">
                         <tbody>
                             <tr>
-                                <td class="text-muted fw-semibold" style="width: 170px; font-size: 0.85rem;">Bank:</td>
+                                <td class="text-muted fw-semibold" style="width: 170px; font-size: 0.85rem;">Bank Name:</td>
                                 <td class="fw-semibold text-dark" style="font-size: 0.85rem;">{{ $institution->bank_name ?: 'Not set' }}</td>
                             </tr>
+                            @if($institution->branch_name)
+                                <tr>
+                                    <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Branch Name:</td>
+                                    <td class="text-dark" style="font-size: 0.85rem;">{{ $institution->branch_name }}</td>
+                                </tr>
+                            @endif
                             <tr>
-                                <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Account Name:</td>
-                                <td class="text-dark" style="font-size: 0.85rem;">{{ $institution->bank_account_name ?: 'Not set' }}</td>
+                                <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Account Holder Name:</td>
+                                <td class="text-dark" style="font-size: 0.85rem;">{{ $institution->account_holder_name ?: 'Not set' }}</td>
                             </tr>
                             <tr>
                                 <td class="text-muted fw-semibold" style="font-size: 0.85rem;">Account Number:</td>

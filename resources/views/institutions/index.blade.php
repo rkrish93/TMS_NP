@@ -95,16 +95,26 @@
     <!-- Filter Bar -->
     <div class="gov-card p-3 mb-4">
         <form method="GET" action="{{ route('institutions.index') }}" class="row g-2 align-items-end">
-            <div class="col-md-5">
+            <div class="col-md-3">
                 <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">SEARCH</label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
                     <input type="text"
                            name="search"
                            class="form-control"
-                           placeholder="Search by Name, Financial Head, Email, Phone, Account No..."
+                           placeholder="Search by Name, Head No, Contact, Account..."
                            value="{{ request('search') }}">
                 </div>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">INSTITUTION TYPE</label>
+                <select name="institution_type" class="form-select form-select-sm">
+                    <option value="">All Types</option>
+                    @foreach($institutionTypes ?? \App\Models\Institution::institutionTypes() as $typeKey => $typeLabel)
+                        <option value="{{ $typeKey }}" {{ request('institution_type') === $typeKey ? 'selected' : '' }}>{{ $typeLabel }}</option>
+                    @endforeach
+                </select>
             </div>
 
             <div class="col-md-3">
@@ -141,37 +151,62 @@
             <table class="table gov-table mb-0 align-middle">
                 <thead>
                     <tr>
-                        <th style="width: 120px;">Financial Head</th>
-                        <th>Institution & Address</th>
-                        <th>Official Contact</th>
-                        <th>Banking & Settlement Details</th>
-                        <th class="text-center">Status</th>
-                        <th class="text-end" style="min-width: 140px;">Actions</th>
+                        <th style="min-width: 90px;">Financial Head No</th>
+                        <th style="min-width: 220px;">Institution Name</th>
+                        <th style="min-width: 120px;">Institution Type</th>
+                        <th style="min-width: 170px;">Postal Address</th>
+                        <th style="min-width: 170px;">Official Contact</th>
+                        <th style="min-width: 140px;">Bank Name</th>
+                        <th style="min-width: 160px;">Account Holder Name</th>
+                        <th style="min-width: 130px;">Account Number</th>
+                        <th class="text-center" style="min-width: 85px;">Status</th>
+                        <th class="text-end" style="min-width: 95px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($institutions as $inst)
                         <tr>
-                            <!-- Financial Head -->
+                            <!-- Financial Head No -->
                             <td>
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1" style="font-size: 0.8rem; letter-spacing: 0.5px;">
-                                    {{ $inst->display_code }}
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1 fw-bold" style="font-size: 0.82rem; letter-spacing: 0.5px;">
+                                    {{ $inst->financial_head_no }}
                                 </span>
                             </td>
 
-                            <!-- Name & Address -->
+                            <!-- Institution Name -->
                             <td>
                                 <div class="fw-bold text-dark">
-                                    <a href="{{ route('institutions.show', $inst) }}" class="text-dark text-decoration-none">
+                                    <a href="{{ route('institutions.show', $inst) }}" class="text-dark text-decoration-none hover-primary">
                                         {{ $inst->name }}
                                     </a>
                                 </div>
-                                <div class="text-muted" style="font-size: 0.78rem;">
-                                    <i class="bi bi-geo-alt me-1 text-danger"></i>{{ $inst->address ?: 'No address specified' }}
+                                @if($inst->parent)
+                                    <div class="text-muted" style="font-size: 0.72rem;">
+                                        <i class="bi bi-arrow-return-right me-1 text-secondary"></i>Under: {{ $inst->parent->name }}
+                                    </div>
+                                @endif
+                                @if($inst->hod_designation)
+                                    <div class="text-muted" style="font-size: 0.72rem;">
+                                        <i class="bi bi-person-badge me-1 text-primary"></i>{{ $inst->hod_designation }}
+                                    </div>
+                                @endif
+                            </td>
+
+                            <!-- Institution Type -->
+                            <td>
+                                <span class="badge {{ $inst->type_badge_class }} px-2 py-1" style="font-size: 0.75rem;">
+                                    {{ $inst->type_label }}
+                                </span>
+                            </td>
+
+                            <!-- Postal Address -->
+                            <td>
+                                <div class="text-muted text-break" style="font-size: 0.78rem;">
+                                    <i class="bi bi-geo-alt me-1 text-danger"></i>{{ $inst->postal_address }}
                                 </div>
                             </td>
 
-                            <!-- Contact (Email & Phone) -->
+                            <!-- Email & Phone Number -->
                             <td>
                                 @if($inst->email)
                                     <div>
@@ -190,24 +225,41 @@
                                 @endif
                             </td>
 
-                            <!-- Bank Details -->
+                            <!-- Bank Name & Branch -->
                             <td>
-                                @if($inst->bank_name || $inst->account_number)
-                                    <div class="fw-semibold text-dark" style="font-size: 0.82rem;">
-                                        <i class="bi bi-bank text-warning me-1"></i>{{ $inst->bank_name ?: 'Bank not set' }}
+                                @if($inst->bank_name)
+                                    <div class="fw-semibold text-dark" style="font-size: 0.8rem;">
+                                        <i class="bi bi-bank text-warning me-1"></i>{{ $inst->bank_name }}
                                     </div>
-                                    @if($inst->bank_account_name)
-                                        <div class="text-muted text-truncate" style="max-width: 220px; font-size: 0.75rem;" title="{{ $inst->bank_account_name }}">
-                                            <i class="bi bi-person me-1"></i>{{ $inst->bank_account_name }}
-                                        </div>
-                                    @endif
-                                    @if($inst->account_number)
-                                        <div class="font-monospace text-primary fw-medium" style="font-size: 0.78rem;">
-                                            <i class="bi bi-credit-card-2-front me-1"></i>{{ $inst->account_number }}
+                                    @if($inst->branch_name)
+                                        <div class="text-muted" style="font-size: 0.72rem;">
+                                            <i class="bi bi-geo-alt me-1 text-secondary"></i>{{ $inst->branch_name }}
                                         </div>
                                     @endif
                                 @else
-                                    <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">Pending Bank Setup</span>
+                                    <span class="text-muted" style="font-size: 0.75rem;">-</span>
+                                @endif
+                            </td>
+
+                            <!-- Account Holder Name -->
+                            <td>
+                                @if($inst->account_holder_name)
+                                    <div class="text-muted text-break" style="font-size: 0.78rem;" title="{{ $inst->account_holder_name }}">
+                                        <i class="bi bi-person-badge text-secondary me-1"></i>{{ $inst->account_holder_name }}
+                                    </div>
+                                @else
+                                    <span class="text-muted" style="font-size: 0.75rem;">-</span>
+                                @endif
+                            </td>
+
+                            <!-- Account Number -->
+                            <td>
+                                @if($inst->account_number)
+                                    <div class="font-monospace text-primary fw-medium" style="font-size: 0.8rem;">
+                                        <i class="bi bi-credit-card-2-front me-1"></i>{{ $inst->account_number }}
+                                    </div>
+                                @else
+                                    <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">Pending</span>
                                 @endif
                             </td>
 
@@ -260,7 +312,7 @@
                                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                                 </div>
                                                 <div class="modal-body">
-                                                    <p class="mb-2">Are you sure you want to delete the institution <strong>{{ $inst->name }}</strong> (Code: <code>{{ $inst->display_code }}</code>)?</p>
+                                                    <p class="mb-2">Are you sure you want to delete the institution <strong>{{ $inst->name }}</strong> (Head No: <code>{{ $inst->financial_head_no }}</code>)?</p>
                                                     <p class="text-danger small mb-0">This action will be permanently recorded in the treasury audit log.</p>
                                                 </div>
                                                 <div class="modal-footer">
@@ -279,7 +331,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center py-4 text-muted">
+                            <td colspan="10" class="text-center py-4 text-muted">
                                 <i class="bi bi-buildings fs-1 d-block mb-2 text-secondary"></i>
                                 <div>No institutions found matching the criteria.</div>
                                 <a href="{{ route('institutions.create') }}" class="btn btn-primary btn-sm mt-3">

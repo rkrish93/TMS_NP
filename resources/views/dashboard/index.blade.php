@@ -134,6 +134,57 @@
         </form>
     </div>
 
+    <!-- Provincial Grant Allocation Envelope Banner (Start of FY) -->
+    @if(isset($provincialGrantSummary) && $provincialGrantSummary['total_allocation'] > 0)
+        <div class="gov-card p-3 mb-4 border-start border-4 border-primary" style="background: linear-gradient(135deg, #ffffff 0%, #f0f7ff 100%);">
+            <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-primary text-white p-3 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                        <i class="bi bi-wallet2 fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-primary text-white text-uppercase px-2 py-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">
+                                Central Government Appropriation
+                            </span>
+                            <span class="badge bg-light text-dark border font-monospace small">FY {{ $provincialGrantSummary['financial_year']?->year }}</span>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-0 mt-1">
+                            Approved Provincial Budget Allocation: <span class="text-primary font-monospace">LKR {{ number_format($provincialGrantSummary['total_allocation'], 2) }}</span>
+                        </h5>
+                        <div class="text-muted small mt-1" style="font-size: 0.78rem;">
+                            Sanctioned by Finance Commission &amp; Northern Provincial Council Appropriation Statute
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="d-flex gap-2 text-center" style="font-size: 0.75rem;">
+                        <div class="p-2 bg-white rounded border">
+                            <span class="text-muted d-block" style="font-size: 0.7rem;">BLOCK GRANT</span>
+                            <strong class="text-primary font-monospace">LKR {{ number_format($provincialGrantSummary['block_grant'] / 1000000000, 1) }}B</strong>
+                        </div>
+                        <div class="p-2 bg-white rounded border">
+                            <span class="text-muted d-block" style="font-size: 0.7rem;">PSDG</span>
+                            <strong class="text-success font-monospace">LKR {{ number_format($provincialGrantSummary['psdg'] / 1000000000, 1) }}B</strong>
+                        </div>
+                        <div class="p-2 bg-white rounded border">
+                            <span class="text-muted d-block" style="font-size: 0.7rem;">CBG</span>
+                            <strong class="text-warning font-monospace">LKR {{ number_format($provincialGrantSummary['cbg'] / 1000000000, 1) }}B</strong>
+                        </div>
+                        <div class="p-2 bg-white rounded border">
+                            <span class="text-muted d-block" style="font-size: 0.7rem;">OTHER</span>
+                            <strong class="text-secondary font-monospace">LKR {{ number_format($provincialGrantSummary['other_approved'] / 1000000000, 1) }}B</strong>
+                        </div>
+                    </div>
+                    <a href="{{ route('grant-allocations.index', ['financial_year_id' => $provincialGrantSummary['financial_year']?->id]) }}" class="btn btn-sm btn-primary">
+                        <i class="bi bi-sliders me-1"></i> Grant Details &rarr;
+                    </a>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Section 1: Financial Overview KPI Cards (Approved Balances Only) -->
     <div class="row g-3 mb-4">
         <!-- 1. Total Annual Budget Allocation -->

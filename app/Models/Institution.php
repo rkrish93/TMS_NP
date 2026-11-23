@@ -12,19 +12,20 @@ class Institution extends Model
 
     protected $fillable = [
         'name',
-        'code',
-        'finance_code',
+        'head_no',
         'vote_code',
+        'code',
         'parent_id',
         'institution_type',
         'address',
         'email',
         'phone_number',
         'bank_name',
+        'branch_name',
         'bank_account_name',
         'account_number',
+        'hod_designation',
         'head_title',
-        'head_name',
         'is_active',
     ];
 
@@ -32,25 +33,121 @@ class Institution extends Model
         'is_active' => 'boolean',
     ];
 
-    // ─── Accessors ────────────────────────────────────────────────────────────
-
     /**
-     * Returns the vote code (preferred) or Financial Head as display identifier.
+     * Standard classification types for Northern Provincial Council institutions.
      */
-    public function getDisplayCodeAttribute(): string
+    public static function institutionTypes(): array
     {
-        return $this->vote_code ?: ($this->finance_code ?: ($this->code ?? ''));
+        return [
+            'provincial_ministry'   => 'Provincial Ministry',
+            'provincial_department' => 'Provincial Department',
+            'cs_cluster'            => 'CS Cluster',
+            'governor_cluster'      => 'Governor cluster',
+        ];
     }
 
     /**
-     * Full institution head string: "Title - Name" or just the title if no name.
+     * Authorized banking partners for Northern Provincial Council.
      */
+    public static function bankList(): array
+    {
+        return [
+            'Bank of Ceylon',
+            "People's Bank",
+        ];
+    }
+
+    // ─── Mutators & Accessors ────────────────────────────────────────────────────────
+
+    /**
+     * Setters for backwards-compatibility with legacy code/seeders.
+     */
+    public function setVoteCodeAttribute($value): void
+    {
+        $this->attributes['head_no'] = $value;
+    }
+
+    public function setCodeAttribute($value): void
+    {
+        if (empty($this->attributes['head_no'])) {
+            $this->attributes['head_no'] = $value;
+        }
+    }
+
+    public function setHeadTitleAttribute($value): void
+    {
+        $this->attributes['hod_designation'] = $value;
+    }
+
+    /**
+     * Returns the Financial Head No (head_no).
+     */
+    public function getFinancialHeadNoAttribute(): string
+    {
+        return (string)($this->head_no ?? '');
+    }
+
+    /**
+     * Backwards-compatible accessors for legacy code references.
+     */
+    public function getVoteCodeAttribute(): string
+    {
+        return (string)($this->head_no ?? '');
+    }
+
+    public function getCodeAttribute(): string
+    {
+        return (string)($this->head_no ?? '');
+    }
+
+    public function getFinanceCodeAttribute(): string
+    {
+        return (string)($this->head_no ?? '');
+    }
+
+    public function getDisplayCodeAttribute(): string
+    {
+        return (string)($this->head_no ?? '');
+    }
+
+    public function getHeadTitleAttribute(): string
+    {
+        return (string)($this->hod_designation ?? '');
+    }
+
     public function getHeadFullAttribute(): string
     {
-        if ($this->head_title && $this->head_name) {
-            return $this->head_title . ' - ' . $this->head_name;
-        }
-        return $this->head_title ?: ($this->head_name ?: '-');
+        return (string)($this->hod_designation ?: '-');
+    }
+
+    /**
+     * Returns the Account Holder Name.
+     */
+    public function getAccountHolderNameAttribute(): string
+    {
+        return $this->bank_account_name ?? '';
+    }
+
+    /**
+     * Returns the Postal Address.
+     */
+    public function getPostalAddressAttribute(): string
+    {
+        return $this->address ?? '';
+    }
+
+    /**
+     * Badge CSS class for institution type display.
+     */
+    public function getTypeBadgeClassAttribute(): string
+    {
+        return match ($this->institution_type) {
+            'provincial_ministry', 'ministry'     => 'bg-danger-subtle text-danger border border-danger-subtle',
+            'provincial_department', 'department' => 'bg-success-subtle text-success border border-success-subtle',
+            'cs_cluster', 'office'                => 'bg-primary-subtle text-primary border border-primary-subtle',
+            'governor_cluster', 'secretariat', 'commission', 'council' => 'bg-warning-subtle text-warning border border-warning-subtle',
+            default                               => 'bg-light text-dark border',
+        };
     }
 
     /**
@@ -59,13 +156,11 @@ class Institution extends Model
     public function getTypeLabelAttribute(): string
     {
         return match ($this->institution_type) {
-            'secretariat' => 'Secretariat',
-            'commission'  => 'Commission',
-            'ministry'    => 'Provincial Ministry',
-            'department'  => 'Provincial Department',
-            'office'      => 'Office',
-            'council'     => 'Council',
-            default       => ucfirst($this->institution_type ?? 'Department'),
+            'provincial_ministry', 'ministry'     => 'Provincial Ministry',
+            'provincial_department', 'department' => 'Provincial Department',
+            'cs_cluster', 'office'                => 'CS Cluster',
+            'governor_cluster', 'secretariat', 'commission', 'council' => 'Governor cluster',
+            default                               => self::institutionTypes()[$this->institution_type] ?? 'Provincial Department',
         };
     }
 
@@ -84,7 +179,7 @@ class Institution extends Model
      */
     public function children()
     {
-        return $this->hasMany(Institution::class, 'parent_id')->orderBy('vote_code');
+        return $this->hasMany(Institution::class, 'parent_id')->orderBy('head_no');
     }
 
     public function allocationDistributions()
@@ -121,10 +216,15 @@ class Institution extends Model
     }
 
     /**
-     * Order by official vote code numerically then alphabetically.
+     * Order by official Head No numerically then alphabetically.
      */
     public function scopeByVoteCode(Builder $query): Builder
     {
-        return $query->orderByRaw("CAST(REGEXP_REPLACE(vote_code, '[^0-9]', '') AS UNSIGNED) ASC, vote_code ASC");
+        return $query->orderByRaw("CAST(REGEXP_REPLACE(head_no, '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC");
+    }
+
+    public function scopeByHeadNo(Builder $query): Builder
+    {
+        return $query->orderByRaw("CAST(REGEXP_REPLACE(head_no, '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC");
     }
 }

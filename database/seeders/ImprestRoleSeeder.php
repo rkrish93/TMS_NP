@@ -51,8 +51,7 @@ class ImprestRoleSeeder extends Seeder
         $instituteUserRole->givePermissionTo(['view-imprest', 'request-imprest', 'view-institution-data']);
 
         // 3. Find RDHS Jaffna institution (or first available)
-        $rdhs = Institution::where('code', 'RDHS-JAF')
-            ->orWhere('vote_code', '450')
+        $rdhs = Institution::where('head_no', '450')
             ->orWhere('name', 'like', '%Health%')
             ->first() ?? Institution::first();
 

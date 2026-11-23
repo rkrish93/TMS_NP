@@ -131,10 +131,9 @@ class DatabaseSeeder extends Seeder
         foreach ($institutionsData as $idx => $item) {
             $slug = strtolower(str_replace(['-', ' '], ['', ''], $item['code']));
             $institutions[$item['code']] = Institution::firstOrCreate(
-                ['code' => $item['code']],
+                ['head_no' => $item['code']],
                 [
                     'name'              => $item['name'],
-                    'finance_code'      => $item['code'],
                     'address'           => $item['address'],
                     'email'             => $slug . '@np.gov.lk',
                     'phone_number'      => '+94 21 222 ' . str_pad(($idx + 1) * 37 % 10000, 4, '0', STR_PAD_LEFT),
@@ -482,5 +481,8 @@ class DatabaseSeeder extends Seeder
         // 10. Imprest from TOD Seeder (National Treasury Inflows)
         $this->call(TodImprestTypeSeeder::class);
         $this->call(TodImprestSeeder::class);
+
+        // 11. Provincial Grant Allocations (NPC Annual Budget Envelope by Grant Type)
+        $this->call(ProvincialGrantAllocationSeeder::class);
     }
 }

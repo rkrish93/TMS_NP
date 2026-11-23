@@ -5,6 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreBudgetAllocationRequest;
 use App\Http\Requests\UpdateBudgetAllocationRequest;
 use App\Models\BudgetAllocation;
+use App\Models\FinancialYear;
+use App\Models\Vote;
+use App\Models\FinancialHead;
+use App\Models\ProvincialGrantAllocation;
 use App\Services\BudgetAllocationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,7 +52,12 @@ class BudgetAllocationController extends Controller
 
     public function create()
     {
-        return view('budget_allocations.create');
+        $financialYears = FinancialYear::orderBy('year', 'desc')->get();
+        $votes          = Vote::where('is_active', true)->orderBy('number')->get();
+        $financialHeads = FinancialHead::where('is_active', true)->orderBy('code')->get();
+        $grantTypes     = ProvincialGrantAllocation::standardGrantTypes();
+
+        return view('budget_allocations.create', compact('financialYears', 'votes', 'financialHeads', 'grantTypes'));
     }
 
     public function store(StoreBudgetAllocationRequest $request)
@@ -72,7 +81,13 @@ class BudgetAllocationController extends Controller
         if ($budgetAllocation->status === 'approved') {
             return redirect()->back()->with('error', 'Approved allocations cannot be edited.');
         }
-        return view('budget_allocations.edit', compact('budgetAllocation'));
+
+        $financialYears = FinancialYear::orderBy('year', 'desc')->get();
+        $votes          = Vote::where('is_active', true)->orderBy('number')->get();
+        $financialHeads = FinancialHead::where('is_active', true)->orderBy('code')->get();
+        $grantTypes     = ProvincialGrantAllocation::standardGrantTypes();
+
+        return view('budget_allocations.edit', compact('budgetAllocation', 'financialYears', 'votes', 'financialHeads', 'grantTypes'));
     }
 
     public function update(UpdateBudgetAllocationRequest $request, BudgetAllocation $budgetAllocation)

@@ -39,5 +39,10 @@ class FinancialYear extends Model
     {
         return $this->hasMany(InstitutionImprestRequest::class);
     }
+
+    public function grantAllocations()
+    {
+        return $this->hasMany(ProvincialGrantAllocation::class);
+    }
 }
 ?>

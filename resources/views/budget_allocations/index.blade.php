@@ -13,10 +13,43 @@
                 Official annual appropriations assigned by Vote and Financial Head for the Northern Provincial Council
             </span>
         </div>
-        <a href="{{ route('budget-allocations.create') }}" class="btn btn-primary btn-sm">
-            <i class="bi bi-plus-lg me-1"></i> New Budget Allocation
-        </a>
+        <div class="d-flex gap-2">
+            <a href="{{ route('grant-allocations.index') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-wallet2 me-1"></i> Provincial Grant Allocations (48B Envelope)
+            </a>
+            <a href="{{ route('budget-allocations.create') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i> New Budget Allocation
+            </a>
+        </div>
     </div>
+
+    <!-- Provincial Grant Ceiling Quick Info -->
+    @php
+        $fy2026 = App\Models\FinancialYear::where('year', 2026)->first() ?? App\Models\FinancialYear::first();
+        $totalGrants = $fy2026 ? App\Models\ProvincialGrantAllocation::where('financial_year_id', $fy2026->id)->sum('amount') : 0;
+    @endphp
+    @if($totalGrants > 0)
+        <div class="gov-card p-3 mb-4 bg-light border-primary-subtle border">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-primary text-white p-2 rounded-circle" style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;">
+                        <i class="bi bi-wallet2"></i>
+                    </span>
+                    <div>
+                        <strong class="d-block text-dark" style="font-size: 0.85rem;">
+                            FY {{ $fy2026->year }} Statutory Provincial Budget Ceiling: LKR {{ number_format($totalGrants, 2) }}
+                        </strong>
+                        <small class="text-muted" style="font-size: 0.75rem;">
+                            Block Grant: <strong>LKR 40B</strong> &bull; PSDG: <strong>LKR 5B</strong> &bull; CBG: <strong>LKR 2B</strong> &bull; Other Approved Grants: <strong>LKR 1B</strong>
+                        </small>
+                    </div>
+                </div>
+                <a href="{{ route('grant-allocations.index') }}" class="btn btn-sm btn-primary" style="font-size: 0.78rem;">
+                    <i class="bi bi-sliders me-1"></i> View Grant Breakdown &rarr;
+                </a>
+            </div>
+        </div>
+    @endif
 
     <!-- Filter Form -->
     <div class="gov-card p-3 mb-4">

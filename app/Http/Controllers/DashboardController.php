@@ -74,6 +74,7 @@ class DashboardController extends Controller
 
         // 1. Financial Overview Metrics
         $selectedYear = $financialYears->firstWhere('id', $selectedYearId);
+        $provincialGrantSummary = app(\App\Services\ProvincialGrantAllocationService::class)->getAnnualSummary($selectedYearId ? (int)$selectedYearId : null);
         $totalAnnualBudget = $this->balanceService->totalBudgetAllocation($filters);
         $totalSupplementary = $this->balanceService->totalSupplementaryAllocation($filters);
         $totalRevisedBudget = $this->balanceService->totalRevisedBudgetAllocation($filters);
@@ -128,6 +129,7 @@ class DashboardController extends Controller
             'ministries',
             'selectedYearId',
             'selectedYear',
+            'provincialGrantSummary',
             'filters',
             'isInstitutionUser',
             'totalAnnualBudget',

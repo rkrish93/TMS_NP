@@ -134,7 +134,7 @@
                 <div class="p-3 rounded bg-light border h-100" style="font-size: 0.82rem;">
                     <strong class="text-dark d-block mb-1 text-uppercase" style="font-size: 0.75rem;">Paying Authority / Institution</strong>
                     <div class="fw-bold text-dark fs-6">{{ $imprest->institution->name }}</div>
-                    <div class="text-muted">Vote Code: <span class="font-monospace fw-semibold">{{ $imprest->institution->vote_code ?? $imprest->institution->code }}</span></div>
+                    <div class="text-muted">Financial Head No: <span class="font-monospace fw-semibold">{{ $imprest->institution->head_no ?? $imprest->institution->vote_code }}</span></div>
                     <div class="text-muted">{{ $imprest->institution->address ?: 'Northern Province, Sri Lanka' }}</div>
                 </div>
             </div>

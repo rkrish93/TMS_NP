@@ -46,7 +46,8 @@
             width: var(--npc-sidebar-width);
             background: linear-gradient(180deg, var(--npc-primary) 0%, var(--npc-primary-dark) 100%);
             color: #ffffff;
-            min-height: 100vh;
+            height: 100vh;
+            max-height: 100vh;
             position: fixed;
             top: 0;
             left: 0;
@@ -55,12 +56,14 @@
             transition: all 0.3s ease;
             display: flex;
             flex-direction: column;
+            overflow: hidden;
         }
 
         .sidebar-brand {
-            padding: 1.4rem 1.25rem;
+            padding: 1.25rem 1.25rem;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             background: rgba(0, 0, 0, 0.15);
+            flex-shrink: 0;
         }
 
         .sidebar-brand .emblem-badge {
@@ -96,8 +99,9 @@
 
         .sidebar-nav {
             padding: 1rem 0;
-            flex-grow: 1;
+            flex: 1 1 auto;
             overflow-y: auto;
+            min-height: 0;
         }
 
         .sidebar-nav .nav-section-title {
@@ -150,8 +154,9 @@
 
         .sidebar-user {
             padding: 1rem 1.25rem;
-            background: rgba(0, 0, 0, 0.25);
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(0, 0, 0, 0.35);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            flex-shrink: 0;
         }
 
         /* Page Content Wrapper */
@@ -411,9 +416,13 @@
             </a>
 
             <div class="nav-section-title">Budget Management</div>
+            <a href="{{ route('grant-allocations.index') }}" class="nav-link {{ request()->routeIs('grant-allocations.*') ? 'active' : '' }}">
+                <i class="bi bi-wallet2"></i>
+                <span>Grant Allocations (Start of FY)</span>
+            </a>
             <a href="{{ route('budget-allocations.index') }}" class="nav-link {{ request()->routeIs('budget-allocations.*') ? 'active' : '' }}">
                 <i class="bi bi-calendar-check"></i>
-                <span>Annual Allocations</span>
+                <span>Annual Vote Allocations</span>
             </a>
             <a href="{{ route('supplementary-allocations.index') }}" class="nav-link {{ request()->routeIs('supplementary-allocations.*') ? 'active' : '' }}">
                 <i class="bi bi-file-earmark-plus"></i>
@@ -447,14 +456,36 @@
                 <i class="bi bi-buildings"></i>
                 <span>Provincial Institutions</span>
             </a>
+            @can('viewAny', App\Models\User::class)
+                <a href="{{ route('users.index') }}" class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
+                    <i class="bi bi-people-fill"></i>
+                    <span>User Management</span>
+                </a>
+            @endcan
+            @if(Auth::check() && Auth::user()->isSuperAdmin())
+                <a href="{{ route('roles-permissions.index') }}" class="nav-link {{ request()->routeIs('roles-permissions.*') ? 'active' : '' }}">
+                    <i class="bi bi-shield-lock-fill"></i>
+                    <span>Roles &amp; Permissions</span>
+                    <span class="badge bg-danger ms-auto" style="font-size: 0.62rem; padding: 2px 6px;">Super Admin</span>
+                </a>
+            @endif
             <a href="{{ route('dashboard') }}#approvals-section" class="nav-link">
                 <i class="bi bi-shield-check"></i>
                 <span>Approval Workflow</span>
             </a>
             <a href="{{ route('dashboard') }}#recent-activities-section" class="nav-link">
                 <i class="bi bi-clock-history"></i>
-                <span>Audit & Activity Trail</span>
+                <span>Audit &amp; Activity Trail</span>
             </a>
+
+            <div class="nav-section-title">Session &amp; Security</div>
+            <form action="{{ route('logout') }}" method="POST" class="w-100">
+                @csrf
+                <button type="submit" class="nav-link w-100 border-0 bg-transparent text-start text-danger py-2" style="cursor: pointer;">
+                    <i class="bi bi-box-arrow-right text-danger"></i>
+                    <span class="text-white">Sign Out / Logout</span>
+                </button>
+            </form>
         </nav>
 
         <!-- Sidebar User Footer -->
@@ -478,8 +509,8 @@
                 @endif
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-light w-100 d-flex align-items-center justify-content-center gap-2" style="font-size: 0.75rem;">
-                        <i class="bi bi-box-arrow-right"></i> Secure Logout
+                    <button type="submit" class="btn btn-sm btn-danger w-100 d-flex align-items-center justify-content-center gap-2 shadow-sm fw-semibold" style="font-size: 0.8rem; padding: 0.45rem;">
+                        <i class="bi bi-box-arrow-right"></i> Sign Out / Logout
                     </button>
                 </form>
             @endauth
@@ -552,14 +583,66 @@
                         <li><a class="dropdown-item" href="{{ route('tod-imprest-types.create') }}"><i class="bi bi-tag-fill me-2 text-primary"></i>New TOD Imprest Type</li>
                         <li><a class="dropdown-item" href="{{ route('imprests.create') }}"><i class="bi bi-cash-coin me-2 text-warning"></i><strong>Institution Imprest Request</strong></a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="{{ route('budget-allocations.create') }}"><i class="bi bi-calendar-plus me-2 text-primary"></i>Annual Budget Allocation</a></li>
+                        <li><a class="dropdown-item" href="{{ route('grant-allocations.create') }}"><i class="bi bi-wallet2 me-2 text-primary"></i><strong>Provincial Grant Allocation (Start of FY)</strong></a></li>
+                        <li><a class="dropdown-item" href="{{ route('budget-allocations.create') }}"><i class="bi bi-calendar-plus me-2 text-primary"></i>Annual Vote Budget Allocation</a></li>
                         <li><a class="dropdown-item" href="{{ route('supplementary-allocations.create') }}"><i class="bi bi-file-earmark-plus me-2 text-success"></i>Supplementary Allocation</a></li>
                         <li><a class="dropdown-item" href="{{ route('allocation-distributions.create') }}"><i class="bi bi-diagram-3 me-2 text-info"></i>Allocation Distribution</a></li>
                         <li><a class="dropdown-item" href="{{ route('allocation-revisions.create') }}"><i class="bi bi-pencil-square me-2 text-secondary"></i>Allocation Revision</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="{{ route('institutions.create') }}"><i class="bi bi-building-add me-2 text-danger"></i>Register Institution</a></li>
+                        @can('create', App\Models\User::class)
+                            <li><a class="dropdown-item" href="{{ route('users.create') }}"><i class="bi bi-person-plus-fill me-2 text-info"></i>Register User</a></li>
+                        @endcan
                     </ul>
                 </div>
+
+                @auth
+                    <!-- User Profile & Account Dropdown -->
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-light border d-flex align-items-center gap-2 px-2 py-1 dropdown-toggle shadow-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.8rem;">
+                            <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center fw-bold" style="width: 26px; height: 26px; font-size: 0.75rem;">
+                                {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
+                            </div>
+                            <span class="d-none d-lg-inline fw-semibold text-dark text-truncate" style="max-width: 140px;">
+                                {{ Auth::user()->name }}
+                            </span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 240px; font-size: 0.82rem;">
+                            <li class="px-3 py-2 border-bottom bg-light">
+                                <div class="fw-bold text-dark text-truncate">{{ Auth::user()->name }}</div>
+                                <div class="text-muted text-truncate" style="font-size: 0.72rem;">{{ Auth::user()->email }}</div>
+                                <span class="badge bg-warning text-dark mt-1" style="font-size: 0.65rem;">
+                                    {{ Auth::user()->roles->first()?->name ?? 'Government User' }}
+                                </span>
+                            </li>
+                            @can('view', Auth::user())
+                                <li>
+                                    <a class="dropdown-item py-2" href="{{ route('users.show', Auth::user()) }}">
+                                        <i class="bi bi-person-circle me-2 text-primary"></i>My Profile
+                                    </a>
+                                </li>
+                            @endcan
+                            <li><hr class="dropdown-divider my-1"></li>
+                            <li>
+                                <form action="{{ route('logout') }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="dropdown-item py-2 text-danger fw-semibold d-flex align-items-center">
+                                        <i class="bi bi-box-arrow-right me-2 text-danger"></i>Sign Out / Logout
+                                    </button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Direct Header Quick Logout Button -->
+                    <form action="{{ route('logout') }}" method="POST" class="d-inline m-0">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1 px-2 py-1 fw-semibold shadow-sm" title="Sign out / Logout of NPC-TMS" style="font-size: 0.8rem;">
+                            <i class="bi bi-box-arrow-right"></i>
+                            <span class="d-none d-md-inline">Logout</span>
+                        </button>
+                    </form>
+                @endauth
             </div>
         </header>
 

@@ -34,7 +34,7 @@ class ImprestManagementTest extends TestCase
         $this->vote = Vote::first();
         $this->head = FinancialHead::first();
 
-        $this->institution = Institution::where('code', 'RDHS-JAF')->orWhere('vote_code', '450')->first() ?? Institution::first();
+        $this->institution = Institution::where('head_no', '450')->orWhere('name', 'like', '%Health%')->first() ?? Institution::first();
 
         // 4 Key Workflow Users
         $this->instituteUser = User::where('email', 'rdhs.jaffna@npc.gov.lk')->first() ?? User::factory()->create();

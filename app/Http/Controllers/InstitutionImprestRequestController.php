@@ -80,8 +80,7 @@ class InstitutionImprestRequestController extends Controller
                   ->orWhere('description', 'like', "%{$search}%")
                   ->orWhereHas('institution', function ($instQuery) use ($search) {
                       $instQuery->where('name', 'like', "%{$search}%")
-                                ->orWhere('vote_code', 'like', "%{$search}%")
-                                ->orWhere('code', 'like', "%{$search}%");
+                                ->orWhere('head_no', 'like', "%{$search}%");
                   });
             });
         }
@@ -103,7 +102,7 @@ class InstitutionImprestRequestController extends Controller
         $totalIssuedAmount          = (clone $metricsQuery)->where('status', InstitutionImprestRequest::STATUS_ISSUED)->sum('requested_amount');
 
         // Filter Dropdowns
-        $institutions   = Institution::orderBy('name')->get(['id', 'name', 'vote_code', 'code']);
+        $institutions   = Institution::orderBy('name')->get(['id', 'name', 'head_no']);
         $financialYears = FinancialYear::orderBy('year', 'desc')->get();
         $votes          = Vote::where('is_active', true)->orderBy('number')->get();
 

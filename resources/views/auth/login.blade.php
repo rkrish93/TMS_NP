@@ -139,8 +139,8 @@
                 <div class="d-grid gap-2">
                     <a href="{{ route('quick-login', 'admin') }}" class="btn btn-outline-primary role-badge-btn d-flex align-items-center justify-content-between">
                         <div>
-                            <div class="fw-bold">Provincial Treasury Admin</div>
-                            <small class="text-muted">K. Sivalingam (Treasury Secretary)</small>
+                            <div class="fw-bold"><i class="bi bi-shield-lock-fill text-danger me-1"></i>Super Administrator / Treasury Admin</div>
+                            <small class="text-muted">K. Sivalingam (admin@npc.gov.lk)</small>
                         </div>
                         <i class="bi bi-arrow-right-circle text-primary fs-5"></i>
                     </a>

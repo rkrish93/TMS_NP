@@ -74,7 +74,7 @@
                         <!-- Institution Name -->
                         <div class="col-12">
                             <label for="name" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                Institution Full Name <span class="text-danger">*</span>
+                                Institution Full Name (Institution Name) <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-bank"></i></span>
@@ -90,24 +90,67 @@
                             </div>
                         </div>
 
-                        <!-- Financial Head -->
+                        <!-- Financial Head No -->
                         <div class="col-md-6">
-                            <label for="finance_code" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                Finance / Treasury Code <span class="text-danger">*</span>
+                            <label for="head_no" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                Financial Head No <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
-                                <span class="input-group-text bg-light text-muted"><i class="bi bi-tag-fill"></i></span>
+                                <span class="input-group-text bg-light text-muted"><i class="bi bi-hash"></i></span>
                                 <input type="text"
-                                       class="form-control text-uppercase @error('finance_code') is-invalid @enderror"
-                                       id="finance_code"
-                                       name="finance_code"
-                                       value="{{ old('finance_code', $institution->finance_code ?: $institution->code) }}"
-                                       style="letter-spacing: 0.5px;"
+                                       class="form-control text-uppercase @error('head_no') is-invalid @elseif($errors->has('vote_code')) is-invalid @enderror"
+                                       id="head_no"
+                                       name="head_no"
+                                       value="{{ old('head_no', old('vote_code', $institution->head_no)) }}"
+                                       placeholder="e.g. 400, 401, 410, 470, 480"
                                        required>
-                                @error('finance_code')
+                                @error('head_no')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @elseif($errors->has('vote_code'))
+                                    <div class="invalid-feedback">{{ $errors->first('vote_code') }}</div>
+                                @enderror
+                            </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">Official Provincial Budget Head No (e.g. 400, 410, 480).</small>
+                        </div>
+
+                        <!-- Institution Type -->
+                        <div class="col-md-6">
+                            <label for="institution_type" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                Institution Type <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light text-muted"><i class="bi bi-diagram-3-fill"></i></span>
+                                <select name="institution_type" id="institution_type" class="form-select @error('institution_type') is-invalid @enderror" required>
+                                    <option value="">-- Select Institution Type --</option>
+                                    @foreach($institutionTypes as $val => $lbl)
+                                        <option value="{{ $val }}" {{ old('institution_type', $institution->institution_type) === $val ? 'selected' : '' }}>{{ $lbl }}</option>
+                                    @endforeach
+                                </select>
+                                @error('institution_type')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">Classification: Provincial Ministry, Provincial Department, CS Cluster, or Governor cluster.</small>
+                        </div>
+
+                        <!-- Head of Department (HOD) Designation -->
+                        <div class="col-md-6">
+                            <label for="hod_designation" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                HOD Designation <span class="text-muted fw-normal">(Optional)</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light text-muted"><i class="bi bi-person-badge"></i></span>
+                                <input type="text"
+                                       class="form-control @error('hod_designation') is-invalid @enderror"
+                                       id="hod_designation"
+                                       name="hod_designation"
+                                       value="{{ old('hod_designation', $institution->hod_designation) }}"
+                                       placeholder="e.g. Secretary, Provincial Director, Commissioner">
+                                @error('hod_designation')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">Designation of institution head (e.g. Secretary, Director, Commissioner).</small>
                         </div>
 
                         <!-- Active Status Checkbox -->
@@ -130,7 +173,7 @@
                         <!-- Address -->
                         <div class="col-12">
                             <label for="address" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                Physical / Postal Address <span class="text-danger">*</span>
+                                Postal Address (Physical / Postal Address) <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-geo-alt-fill"></i></span>
@@ -221,33 +264,49 @@
 
                     <div class="row g-3 flex-grow-1">
                         <!-- Bank Name -->
-                        <div class="col-12">
+                        <div class="col-md-6">
                             <label for="bank_name" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
                                 Bank Name <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-bank2"></i></span>
-                                <input class="form-control @error('bank_name') is-invalid @enderror"
-                                       list="bankOptions"
-                                       id="bank_name"
-                                       name="bank_name"
-                                       value="{{ old('bank_name', $institution->bank_name) }}"
-                                       required>
-                                <datalist id="bankOptions">
-                                    @foreach($defaultBanks as $bank)
-                                        <option value="{{ $bank }}">
+                                <select name="bank_name" id="bank_name" class="form-select @error('bank_name') is-invalid @enderror" required>
+                                    <option value="">-- Select Bank --</option>
+                                    @foreach($defaultBanks ?? \App\Models\Institution::bankList() as $bank)
+                                        <option value="{{ $bank }}" {{ old('bank_name', $institution->bank_name) === $bank ? 'selected' : '' }}>{{ $bank }}</option>
                                     @endforeach
-                                </datalist>
+                                </select>
                                 @error('bank_name')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">Authorized state bank (Bank of Ceylon or People's Bank).</small>
+                        </div>
+
+                        <!-- Branch Name -->
+                        <div class="col-md-6">
+                            <label for="branch_name" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                Branch Name <span class="text-muted fw-normal">(Optional)</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light text-muted"><i class="bi bi-geo"></i></span>
+                                <input type="text"
+                                       class="form-control @error('branch_name') is-invalid @enderror"
+                                       id="branch_name"
+                                       name="branch_name"
+                                       value="{{ old('branch_name', $institution->branch_name) }}"
+                                       placeholder="e.g. Jaffna Main, Kaithady">
+                                @error('branch_name')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">Branch where account is held.</small>
                         </div>
 
                         <!-- Bank Account Name -->
                         <div class="col-12">
                             <label for="bank_account_name" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                Bank Account Name <span class="text-danger">*</span>
+                                Account Holder Name / Bank Account Name <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-person-badge"></i></span>
@@ -266,7 +325,7 @@
                         <!-- Account Number -->
                         <div class="col-12">
                             <label for="account_number" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                Bank Account Number <span class="text-danger">*</span>
+                                Account Number / Bank Account Number <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-credit-card-2-front-fill"></i></span>

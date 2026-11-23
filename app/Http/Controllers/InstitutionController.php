@@ -34,12 +34,15 @@ class InstitutionController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('vote_code', 'like', "%{$search}%")
-                  ->orWhere('finance_code', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%")
+                  ->orWhere('head_no', 'like', "%{$search}%")
                   ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('head_name', 'like', "%{$search}%")
-                  ->orWhere('head_title', 'like', "%{$search}%");
+                  ->orWhere('phone_number', 'like', "%{$search}%")
+                  ->orWhere('bank_name', 'like', "%{$search}%")
+                  ->orWhere('branch_name', 'like', "%{$search}%")
+                  ->orWhere('bank_account_name', 'like', "%{$search}%")
+                  ->orWhere('account_number', 'like', "%{$search}%")
+                  ->orWhere('address', 'like', "%{$search}%")
+                  ->orWhere('hod_designation', 'like', "%{$search}%");
             });
         }
 
@@ -60,7 +63,7 @@ class InstitutionController extends Controller
             $query->whereNull('parent_id');
         }
 
-        $query->orderByRaw("CAST(REGEXP_REPLACE(IFNULL(vote_code,'999'), '[^0-9]', '') AS UNSIGNED) ASC, vote_code ASC, name ASC");
+        $query->orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC");
 
         $institutions = $query->paginate(30)->appends($request->query());
 
@@ -70,6 +73,7 @@ class InstitutionController extends Controller
         $withBankCount  = Institution::whereNotNull('account_number')->where('account_number', '!=', '')->count();
         $uniqueBanks    = Institution::whereNotNull('bank_name')->where('bank_name', '!=', '')->distinct()->pluck('bank_name')->sort()->values();
         $typeCounts     = Institution::selectRaw('institution_type, COUNT(*) as cnt')->groupBy('institution_type')->pluck('cnt', 'institution_type');
+        $institutionTypes = Institution::institutionTypes();
 
         return view('institutions.index', compact(
             'institutions',
@@ -78,6 +82,7 @@ class InstitutionController extends Controller
             'withBankCount',
             'uniqueBanks',
             'typeCounts',
+            'institutionTypes',
             'viewMode'
         ));
     }
@@ -87,21 +92,12 @@ class InstitutionController extends Controller
      */
     public function create()
     {
-        $defaultBanks = [
-            'Bank of Ceylon',
-            "People's Bank",
-            'Commercial Bank of Ceylon',
-            'Hatton National Bank',
-            'Sampath Bank',
-            'National Savings Bank (NSB)',
-            'Seylan Bank',
-            'DFCC Bank',
-            'Nations Trust Bank',
-            'Pan Asia Banking Corporation',
-            'Union Bank of Colombo',
-        ];
+        $defaultBanks = Institution::bankList();
 
-        return view('institutions.create', compact('defaultBanks'));
+        $institutionTypes = Institution::institutionTypes();
+        $parents = Institution::topLevel()->orderBy('name')->get();
+
+        return view('institutions.create', compact('defaultBanks', 'institutionTypes', 'parents'));
     }
 
     /**
@@ -112,14 +108,22 @@ class InstitutionController extends Controller
         $validated = $request->validated();
 
         $institution = DB::transaction(function () use ($validated) {
+            $headNo = strtoupper(trim($validated['head_no'] ?? $validated['vote_code'] ?? $validated['finance_code'] ?? ''));
+            $instType = $validated['institution_type'] ?? 'provincial_department';
+            if ($instType === 'ministry') $instType = 'provincial_ministry';
+            if ($instType === 'department') $instType = 'provincial_department';
+
             $data = [
                 'name'              => $validated['name'],
-                'finance_code'      => strtoupper(trim($validated['finance_code'])),
-                'code'              => strtoupper(trim($validated['finance_code'])), // keep code synced
+                'head_no'           => $headNo,
+                'institution_type'  => $instType,
+                'parent_id'         => $validated['parent_id'] ?? null,
+                'hod_designation'   => $validated['hod_designation'] ?? $validated['head_title'] ?? null,
                 'address'           => $validated['address'],
                 'email'             => strtolower(trim($validated['email'])),
                 'phone_number'      => trim($validated['phone_number']),
                 'bank_name'         => trim($validated['bank_name']),
+                'branch_name'       => isset($validated['branch_name']) && trim($validated['branch_name']) !== '' ? trim($validated['branch_name']) : null,
                 'bank_account_name' => trim($validated['bank_account_name']),
                 'account_number'    => trim($validated['account_number']),
                 'is_active'         => isset($validated['is_active']) ? (bool)$validated['is_active'] : true,
@@ -141,7 +145,7 @@ class InstitutionController extends Controller
         });
 
         return redirect()->route('institutions.show', $institution)
-            ->with('success', "Institution '{$institution->name}' has been successfully registered with Financial Head: {$institution->finance_code}.");
+            ->with('success', "Institution '{$institution->name}' has been successfully registered with Financial Head: {$institution->financial_head_no}.");
     }
 
     /**
@@ -167,21 +171,12 @@ class InstitutionController extends Controller
      */
     public function edit(Institution $institution)
     {
-        $defaultBanks = [
-            'Bank of Ceylon',
-            "People's Bank",
-            'Commercial Bank of Ceylon',
-            'Hatton National Bank',
-            'Sampath Bank',
-            'National Savings Bank (NSB)',
-            'Seylan Bank',
-            'DFCC Bank',
-            'Nations Trust Bank',
-            'Pan Asia Banking Corporation',
-            'Union Bank of Colombo',
-        ];
+        $defaultBanks = Institution::bankList();
 
-        return view('institutions.edit', compact('institution', 'defaultBanks'));
+        $institutionTypes = Institution::institutionTypes();
+        $parents = Institution::topLevel()->where('id', '!=', $institution->id)->orderBy('name')->get();
+
+        return view('institutions.edit', compact('institution', 'defaultBanks', 'institutionTypes', 'parents'));
     }
 
     /**
@@ -193,15 +188,23 @@ class InstitutionController extends Controller
 
         DB::transaction(function () use ($validated, $institution) {
             $oldValues = $institution->toArray();
+            $headNo = strtoupper(trim($validated['head_no'] ?? $validated['vote_code'] ?? $validated['finance_code'] ?? $institution->head_no));
+
+            $instType = $validated['institution_type'] ?? $institution->institution_type ?? 'provincial_department';
+            if ($instType === 'ministry') $instType = 'provincial_ministry';
+            if ($instType === 'department') $instType = 'provincial_department';
 
             $institution->update([
                 'name'              => $validated['name'],
-                'finance_code'      => strtoupper(trim($validated['finance_code'])),
-                'code'              => strtoupper(trim($validated['finance_code'])),
+                'head_no'           => $headNo,
+                'institution_type'  => $instType,
+                'parent_id'         => $validated['parent_id'] ?? $institution->parent_id,
+                'hod_designation'   => $validated['hod_designation'] ?? $validated['head_title'] ?? $institution->hod_designation,
                 'address'           => $validated['address'],
                 'email'             => strtolower(trim($validated['email'])),
                 'phone_number'      => trim($validated['phone_number']),
                 'bank_name'         => trim($validated['bank_name']),
+                'branch_name'       => isset($validated['branch_name']) && trim($validated['branch_name']) !== '' ? trim($validated['branch_name']) : null,
                 'bank_account_name' => trim($validated['bank_account_name']),
                 'account_number'    => trim($validated['account_number']),
                 'is_active'         => isset($validated['is_active']) ? (bool)$validated['is_active'] : false,

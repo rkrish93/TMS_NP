@@ -7,9 +7,11 @@ use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvid
 use App\Models\BudgetAllocation;
 use App\Models\SupplementaryAllocation;
 use App\Models\AllocationDistribution;
+use App\Models\User;
 use App\Policies\BudgetAllocationPolicy;
 use App\Policies\SupplementaryAllocationPolicy;
 use App\Policies\AllocationDistributionPolicy;
+use App\Policies\UserPolicy;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -22,6 +24,7 @@ class AuthServiceProvider extends ServiceProvider
         BudgetAllocation::class => BudgetAllocationPolicy::class,
         SupplementaryAllocation::class => SupplementaryAllocationPolicy::class,
         AllocationDistribution::class => AllocationDistributionPolicy::class,
+        User::class => UserPolicy::class,
     ];
 
     /**

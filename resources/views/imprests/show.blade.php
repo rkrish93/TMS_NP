@@ -23,7 +23,7 @@
                 </span>
             </div>
             <div class="text-muted mt-1" style="font-size: 0.85rem;">
-                <strong>{{ $imprest->institution->name }}</strong> ({{ $imprest->institution->vote_code ?? $imprest->institution->code }}) |
+                <strong>{{ $imprest->institution->name }}</strong> (Head {{ $imprest->institution->head_no ?? $imprest->institution->vote_code }}) |
                 Period: <strong>{{ $imprest->month_name }} (FY {{ $imprest->financialYear->year }})</strong>
             </div>
         </div>
@@ -156,7 +156,7 @@
                                 <td class="text-muted fw-semibold" style="width: 200px;">Institution:</td>
                                 <td class="fw-bold text-dark">
                                     {{ $imprest->institution->name }}
-                                    <span class="badge bg-light text-dark border ms-1 font-monospace">{{ $imprest->institution->vote_code ?? $imprest->institution->code }}</span>
+                                    <span class="badge bg-light text-dark border ms-1 font-monospace">{{ $imprest->institution->head_no ?? $imprest->institution->vote_code }}</span>
                                 </td>
                             </tr>
                             <tr>

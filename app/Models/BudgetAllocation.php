@@ -13,6 +13,7 @@ class BudgetAllocation extends Model
         'financial_year_id',
         'vote_id',
         'financial_head_id',
+        'grant_type',
         'amount',
         'reference_no',
         'description',
