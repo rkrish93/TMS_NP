@@ -26,7 +26,10 @@ class InstitutionController extends Controller
         $typeFilter = $request->input('institution_type');
         $statusFilter = $request->input('status');
         $bankFilter = $request->input('bank_name');
-        $viewMode = $request->input('view', 'hierarchy'); // 'hierarchy' | 'flat'
+        $perPage = (int) $request->input('per_page', 10);
+        if (!in_array($perPage, [10, 15, 25, 50, 100])) {
+            $perPage = 10;
+        }
 
         $query = Institution::with('parent')
             ->withCount(['allocationDistributions', 'users']);
@@ -58,21 +61,29 @@ class InstitutionController extends Controller
             $query->where('bank_name', $bankFilter);
         }
 
-        // For hierarchy view, only show top-level (parents load children separately)
-        if ($viewMode === 'hierarchy' && !$search && !$typeFilter) {
-            $query->whereNull('parent_id');
+        $user = Auth::user();
+        if ($user && $user->isRestrictedToInstitution()) {
+            $query->where('id', $user->institution_id);
         }
 
         $query->orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC");
 
-        $institutions = $query->paginate(30)->appends($request->query());
+        $institutions = $query->paginate($perPage)->withQueryString();
 
         // Metrics
-        $totalCount     = Institution::count();
-        $activeCount    = Institution::where('is_active', true)->count();
-        $withBankCount  = Institution::whereNotNull('account_number')->where('account_number', '!=', '')->count();
-        $uniqueBanks    = Institution::whereNotNull('bank_name')->where('bank_name', '!=', '')->distinct()->pluck('bank_name')->sort()->values();
-        $typeCounts     = Institution::selectRaw('institution_type, COUNT(*) as cnt')->groupBy('institution_type')->pluck('cnt', 'institution_type');
+        if ($user && $user->isRestrictedToInstitution()) {
+            $totalCount     = 1;
+            $activeCount    = Institution::where('id', $user->institution_id)->where('is_active', true)->count();
+            $withBankCount  = Institution::where('id', $user->institution_id)->whereNotNull('account_number')->where('account_number', '!=', '')->count();
+            $uniqueBanks    = Institution::where('id', $user->institution_id)->whereNotNull('bank_name')->where('bank_name', '!=', '')->pluck('bank_name')->sort()->values();
+            $typeCounts     = Institution::where('id', $user->institution_id)->selectRaw('institution_type, COUNT(*) as cnt')->groupBy('institution_type')->pluck('cnt', 'institution_type');
+        } else {
+            $totalCount     = Institution::count();
+            $activeCount    = Institution::where('is_active', true)->count();
+            $withBankCount  = Institution::whereNotNull('account_number')->where('account_number', '!=', '')->count();
+            $uniqueBanks    = Institution::whereNotNull('bank_name')->where('bank_name', '!=', '')->distinct()->pluck('bank_name')->sort()->values();
+            $typeCounts     = Institution::selectRaw('institution_type, COUNT(*) as cnt')->groupBy('institution_type')->pluck('cnt', 'institution_type');
+        }
         $institutionTypes = Institution::institutionTypes();
 
         return view('institutions.index', compact(
@@ -83,7 +94,7 @@ class InstitutionController extends Controller
             'uniqueBanks',
             'typeCounts',
             'institutionTypes',
-            'viewMode'
+            'perPage'
         ));
     }
 
@@ -92,6 +103,11 @@ class InstitutionController extends Controller
      */
     public function create()
     {
+        $user = Auth::user();
+        if ($user && ($user->isRestrictedToInstitution() || !$user->isCentralTreasury())) {
+            abort(403, 'Only Central Treasury administrators can register institutions.');
+        }
+
         $defaultBanks = Institution::bankList();
 
         $institutionTypes = Institution::institutionTypes();
@@ -105,6 +121,11 @@ class InstitutionController extends Controller
      */
     public function store(StoreInstitutionRequest $request)
     {
+        $user = Auth::user();
+        if ($user && ($user->isRestrictedToInstitution() || !$user->isCentralTreasury())) {
+            abort(403, 'Only Central Treasury administrators can register institutions.');
+        }
+
         $validated = $request->validated();
 
         $institution = DB::transaction(function () use ($validated) {
@@ -153,6 +174,11 @@ class InstitutionController extends Controller
      */
     public function show(Institution $institution)
     {
+        $user = Auth::user();
+        if ($user && $user->isRestrictedToInstitution() && (int)$institution->id !== (int)$user->institution_id) {
+            abort(403, 'A user from one institution must never view another institution\'s records.');
+        }
+
         $institution->load([
             'users',
             'allocationDistributions' => function ($q) {
@@ -171,6 +197,11 @@ class InstitutionController extends Controller
      */
     public function edit(Institution $institution)
     {
+        $user = Auth::user();
+        if ($user && $user->isRestrictedToInstitution() && (int)$institution->id !== (int)$user->institution_id) {
+            abort(403, 'A user from one institution must never edit another institution\'s records.');
+        }
+
         $defaultBanks = Institution::bankList();
 
         $institutionTypes = Institution::institutionTypes();
@@ -184,6 +215,13 @@ class InstitutionController extends Controller
      */
     public function update(UpdateInstitutionRequest $request, Institution $institution)
     {
+        $user = Auth::user();
+        if ($user && $user->isRestrictedToInstitution()) {
+            if ((int)$institution->id !== (int)$user->institution_id) {
+                abort(403, 'A user from one institution must never edit another institution\'s records.');
+            }
+        }
+
         $validated = $request->validated();
 
         DB::transaction(function () use ($validated, $institution) {
@@ -230,6 +268,11 @@ class InstitutionController extends Controller
      */
     public function destroy(Institution $institution)
     {
+        $user = Auth::user();
+        if ($user && ($user->isRestrictedToInstitution() || !$user->isTreasuryAdmin())) {
+            abort(403, 'Only Central Treasury administrators are authorized to deactivate or delete institutions.');
+        }
+
         $hasDistributions = $institution->allocationDistributions()->exists();
         $hasUsers = $institution->users()->exists();
 

@@ -44,6 +44,12 @@ class AllocationDistributionController extends Controller
         if ($status = $request->input('status')) {
             $query->where('status', $status);
         }
+
+        $user = Auth::user();
+        if ($user && $user->isRestrictedToInstitution()) {
+            $query->where('institution_id', $user->institution_id);
+        }
+
         $sort = $request->input('sort', 'distributed_at');
         $dir  = $request->input('dir', 'desc');
         $query->orderBy($sort, $dir);
@@ -54,11 +60,13 @@ class AllocationDistributionController extends Controller
 
     public function create()
     {
+        $this->authorize('create', AllocationDistribution::class);
         return view('allocation_distributions.create');
     }
 
     public function store(AllocationDistributionStoreRequest $request)
     {
+        $this->authorize('create', AllocationDistribution::class);
         $data = $request->validated();
         $data['created_by_user_id'] = Auth::id();
         $this->service->create($data);
@@ -68,6 +76,8 @@ class AllocationDistributionController extends Controller
 
     public function show(AllocationDistribution $allocationDistribution)
     {
+        $this->authorize('view', $allocationDistribution);
+
         $allocationDistribution->load([
             'institution',
             'financialYear',
@@ -81,6 +91,8 @@ class AllocationDistributionController extends Controller
 
     public function edit(AllocationDistribution $allocationDistribution)
     {
+        $this->authorize('update', $allocationDistribution);
+
         if ($allocationDistribution->status === 'approved') {
             return redirect()->back()->with('error', 'Approved distributions cannot be edited.');
         }
@@ -89,6 +101,8 @@ class AllocationDistributionController extends Controller
 
     public function update(AllocationDistributionStoreRequest $request, AllocationDistribution $allocationDistribution)
     {
+        $this->authorize('update', $allocationDistribution);
+
         if ($allocationDistribution->status === 'approved') {
             return redirect()->back()->with('error', 'Approved distributions cannot be edited.');
         }
@@ -100,6 +114,7 @@ class AllocationDistributionController extends Controller
 
     public function destroy(AllocationDistribution $allocationDistribution)
     {
+        $this->authorize('delete', $allocationDistribution);
         if ($allocationDistribution->status === 'approved') {
             return redirect()->back()->with('error', 'Approved distributions cannot be deleted.');
         }

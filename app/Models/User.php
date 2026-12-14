@@ -61,38 +61,49 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Standard official designations for NPC-TMS users.
+     */
+    public static function designations(): array
+    {
+        return [
+            'Chief Accountant',
+            'Accountant',
+            'Financial Assistant',
+            'Development Officer',
+            'Management Service Officer',
+        ];
+    }
+
     public static function standardRoles(): array
     {
         return [
-            'Super Administrator',
-            'Treasury Administrator',
-            'Treasury Officer',
-            'Treasury Finance Officer',
-            'Institution Administrator',
-            'Institution Officer',
-            'Auditor',
-            'Report Viewer',
+            'Super Admin',
+            'Treasury Admin',
+            'Treasury User',
+            'Institution Admin',
+            'Institution User',
         ];
     }
 
     /**
      * Standard system roles filtered by User Level.
-     * NPC Treasury: Treasury Administrator, Treasury Officer
-     * Provincial Institution: Institution Administrator, Institution Officer
+     * NPC Treasury: Treasury Admin, Treasury User
+     * Provincial Institution: Institution Admin, Institution User
      */
     public static function rolesForUserLevel(string $userLevel): array
     {
         if ($userLevel === 'npc_treasury') {
             return [
-                'Treasury Administrator',
-                'Treasury Officer',
+                'Treasury Admin',
+                'Treasury User',
             ];
         }
 
         if ($userLevel === 'provincial_institution') {
             return [
-                'Institution Administrator',
-                'Institution Officer',
+                'Institution Admin',
+                'Institution User',
             ];
         }
 
@@ -102,19 +113,20 @@ class User extends Authenticatable
     public static function roleRanks(): array
     {
         return [
-            'Super Administrator'       => 100,
             'Super Admin'               => 100,
+            'Super Administrator'       => 100,
+            'Treasury Admin'            => 80,
             'Treasury Administrator'    => 80,
             'Provincial Treasury Admin' => 80,
             'Approver'                  => 75,
+            'Treasury User'             => 70,
             'Treasury Officer'          => 70,
             'Treasury Finance Officer'  => 70,
             'Budget Officer'            => 70,
-            'Treasury User'             => 70,
-            'Institution Administrator' => 60,
             'Institution Admin'         => 60,
-            'Institution Officer'       => 40,
+            'Institution Administrator' => 60,
             'Institution User'          => 40,
+            'Institution Officer'       => 40,
             'Auditor'                   => 30,
             'Report Viewer'             => 20,
         ];
@@ -130,26 +142,30 @@ class User extends Authenticatable
         }
 
         if ($actor->isSuperAdmin()) {
+            if (Schema::hasTable('roles')) {
+                $dbRoles = \Spatie\Permission\Models\Role::orderBy('name')->pluck('name')->toArray();
+                if (!empty($dbRoles)) {
+                    $standard = array_values(array_intersect(self::standardRoles(), $dbRoles));
+                    $custom = array_values(array_diff($dbRoles, $standard));
+                    return array_merge($standard, $custom);
+                }
+            }
             return self::standardRoles();
         }
 
         if ($actor->isTreasuryAdmin()) {
             return [
-                'Treasury Administrator',
-                'Treasury Officer',
-                'Treasury Finance Officer',
-                'Institution Administrator',
-                'Institution Officer',
-                'Auditor',
-                'Report Viewer',
+                'Treasury Admin',
+                'Treasury User',
+                'Institution Admin',
+                'Institution User',
             ];
         }
 
         if ($actor->isInstituteAdmin()) {
             return [
-                'Institution Administrator',
-                'Institution Officer',
-                'Report Viewer',
+                'Institution Admin',
+                'Institution User',
             ];
         }
 
@@ -197,11 +213,11 @@ class User extends Authenticatable
     {
         $role = $this->role_name;
         return match ($role) {
-            'Super Administrator', 'Super Admin'        => 'bg-dark text-white border border-secondary',
-            'Treasury Administrator', 'Provincial Treasury Admin' => 'bg-primary-subtle text-primary border border-primary-subtle',
-            'Treasury Officer', 'Treasury Finance Officer', 'Budget Officer' => 'bg-info-subtle text-info border border-info-subtle',
-            'Institution Administrator', 'Institution Admin' => 'bg-warning-subtle text-dark border border-warning-subtle',
-            'Institution Officer', 'Institution User'   => 'bg-success-subtle text-success border border-success-subtle',
+            'Super Admin', 'Super Administrator'        => 'bg-dark text-white border border-secondary',
+            'Treasury Admin', 'Treasury Administrator', 'Provincial Treasury Admin' => 'bg-primary-subtle text-primary border border-primary-subtle',
+            'Treasury User', 'Treasury Officer', 'Treasury Finance Officer', 'Budget Officer' => 'bg-info-subtle text-info border border-info-subtle',
+            'Institution Admin', 'Institution Administrator' => 'bg-warning-subtle text-dark border border-warning-subtle',
+            'Institution User', 'Institution Officer'   => 'bg-success-subtle text-success border border-success-subtle',
             'Auditor'                                   => 'bg-purple-subtle text-purple border',
             'Report Viewer'                             => 'bg-secondary-subtle text-secondary border',
             default                                     => 'bg-light text-dark border',
@@ -219,14 +235,15 @@ class User extends Authenticatable
 
     public function isSuperAdmin(): bool
     {
-        return $this->hasRole(['Super Administrator', 'Super Admin']);
+        return $this->hasRole(['Super Admin', 'Super Administrator']);
     }
 
     public function isTreasuryAdmin(): bool
     {
         return $this->hasRole([
-            'Super Administrator',
             'Super Admin',
+            'Super Administrator',
+            'Treasury Admin',
             'Treasury Administrator',
             'Provincial Treasury Admin',
             'Approver',
@@ -236,25 +253,44 @@ class User extends Authenticatable
     public function isTreasuryUser(): bool
     {
         return $this->hasRole([
-            'Super Administrator',
             'Super Admin',
+            'Super Administrator',
+            'Treasury Admin',
             'Treasury Administrator',
+            'Treasury User',
             'Treasury Officer',
             'Treasury Finance Officer',
             'Budget Officer',
-            'Treasury User',
             'Provincial Treasury Admin',
             'Approver',
             'Auditor',
         ]) || $this->user_level === 'npc_treasury';
     }
 
+    /**
+     * Determine if user holds an authorized Central Treasury role.
+     */
+    public function isCentralTreasury(): bool
+    {
+        return $this->isTreasuryUser();
+    }
+
+    /**
+     * Determine if user is strictly restricted to their assigned institution.
+     */
+    public function isRestrictedToInstitution(): bool
+    {
+        return !$this->isCentralTreasury() && !empty($this->institution_id);
+    }
+
     public function isInstituteAdmin(): bool
     {
         return $this->hasRole([
-            'Institution Administrator',
             'Institution Admin',
+            'Institution Administrator',
+            'Super Admin',
             'Super Administrator',
+            'Treasury Admin',
             'Treasury Administrator',
             'Provincial Treasury Admin',
         ]);
@@ -263,11 +299,13 @@ class User extends Authenticatable
     public function isInstituteUser(): bool
     {
         return $this->hasRole([
-            'Institution Officer',
             'Institution User',
-            'Institution Administrator',
+            'Institution Officer',
             'Institution Admin',
+            'Institution Administrator',
+            'Super Admin',
             'Super Administrator',
+            'Treasury Admin',
             'Treasury Administrator',
             'Provincial Treasury Admin',
         ]);
@@ -281,6 +319,19 @@ class User extends Authenticatable
     public function isReportViewer(): bool
     {
         return $this->hasRole(['Report Viewer']);
+    }
+
+    /**
+     * Check whether this user can access a specific sidebar menu / module permission.
+     * Super Administrators always have full menu access; all other roles are governed strictly by Spatie permissions.
+     */
+    public function canAccessMenu(string $permission): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->can($permission);
     }
 
     // ─── Financial Transaction Check (Requirement 12) ─────────────────────────

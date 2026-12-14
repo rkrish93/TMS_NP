@@ -16,7 +16,7 @@
     <!-- Government Banner -->
     <div class="gov-banner mb-4">
         <div class="row align-items-center">
-            <div class="col-lg-8">
+            <div class="col-lg-7">
                 <div class="d-flex align-items-center gap-2 mb-2">
                     <span class="badge bg-warning text-dark px-2 py-1" style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.5px;">
                         <i class="bi bi-shield-lock-fill me-1"></i>SUPER ADMIN CONSOLE
@@ -27,16 +27,30 @@
                 </div>
                 <h4 class="fw-bold mb-1 text-white">Statutory Roles &amp; Permissions Matrix</h4>
                 <p class="mb-0 text-white-50" style="font-size: 0.88rem;">
-                    Centralized access control registry for the Northern Provincial Council Treasury Management System (NPC-TMS). Only Super Administrators have privilege to inspect this statutory matrix.
+                    Centralized access control registry for the Northern Provincial Council Treasury Management System (NPC-TMS). Manage roles, edit role permissions, and register operational permissions.
                 </p>
             </div>
-            <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
-                <a href="{{ route('users.index') }}" class="btn btn-light text-dark btn-sm fw-semibold shadow-sm">
-                    <i class="bi bi-people-fill me-1 text-primary"></i> Manage Users
+            <div class="col-lg-5 text-lg-end mt-3 mt-lg-0 d-flex flex-wrap justify-content-lg-end gap-2">
+                <a href="{{ route('roles.create') }}" class="btn btn-warning text-dark btn-sm fw-semibold shadow-sm">
+                    <i class="bi bi-shield-plus me-1"></i> Create Role
+                </a>
+                <a href="{{ route('permissions.create') }}" class="btn btn-light text-dark btn-sm fw-semibold shadow-sm">
+                    <i class="bi bi-key-fill me-1" style="color: #7c3aed;"></i> Create Permission
+                </a>
+                <a href="{{ route('users.index') }}" class="btn btn-outline-light btn-sm fw-semibold">
+                    <i class="bi bi-people-fill me-1"></i> Users
                 </a>
             </div>
         </div>
     </div>
+
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show mb-4 d-flex align-items-center gap-2" role="alert">
+            <i class="bi bi-check-circle-fill fs-5"></i>
+            <div>{{ session('success') }}</div>
+            <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
 
     <!-- KPI Metric Cards -->
     <div class="row g-3 mb-4">
@@ -44,9 +58,9 @@
             <div class="gov-card p-3 h-100 kpi-card kpi-budget">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <div class="kpi-label">Standard Roles</div>
+                        <div class="kpi-label">Active Roles</div>
                         <div class="kpi-value text-primary">{{ $totalRoles }}</div>
-                        <small class="text-muted" style="font-size: 0.74rem;">Hierarchical RBAC ranks</small>
+                        <small class="text-muted" style="font-size: 0.74rem;">Hierarchical RBAC definitions</small>
                     </div>
                     <div class="kpi-icon bg-primary-subtle text-primary">
                         <i class="bi bi-shield-check"></i>
@@ -61,7 +75,7 @@
                     <div>
                         <div class="kpi-label">System Permissions</div>
                         <div class="kpi-value text-purple" style="color: #7c3aed;">{{ $totalPermissions }}</div>
-                        <small class="text-muted" style="font-size: 0.74rem;">Across 5 operational domains</small>
+                        <small class="text-muted" style="font-size: 0.74rem;">Operational capabilities</small>
                     </div>
                     <div class="kpi-icon bg-purple-subtle" style="background: rgba(124, 58, 237, 0.12); color: #7c3aed;">
                         <i class="bi bi-key-fill"></i>
@@ -113,6 +127,11 @@
                 <i class="bi bi-person-badge me-1"></i> Role Directory &amp; Specifications ({{ $roles->count() }})
             </button>
         </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-4 py-2 fw-semibold" id="permissions-tab" data-bs-toggle="tab" data-bs-target="#permissions" type="button" role="tab">
+                <i class="bi bi-key me-1"></i> Permissions Directory ({{ $permissions->count() }})
+            </button>
+        </li>
     </ul>
 
     <div class="tab-content" id="rbacTabContent">
@@ -145,10 +164,18 @@
                                     @php
                                         $meta = $roleMetadata[$role->name] ?? [];
                                     @endphp
-                                    <th style="min-width: 110px;">
+                                    <th style="min-width: 120px;">
                                         <div class="fw-bold text-white text-truncate">{{ $role->name }}</div>
-                                        <div class="badge {{ $meta['badge_class'] ?? 'bg-secondary' }} mt-1" style="font-size: 0.65rem;">
-                                            {{ $meta['level_code'] ?? 'system' }}
+                                        <div class="badge {{ $meta['badge_class'] ?? 'bg-secondary' }} my-1" style="font-size: 0.65rem;">
+                                            {{ $meta['level_code'] ?? 'custom' }}
+                                        </div>
+                                        <div>
+                                            <a href="{{ route('roles.edit', $role) }}"
+                                               class="btn btn-outline-light btn-xs text-white border-white-50 py-0 px-2"
+                                               style="font-size: 0.68rem;"
+                                               title="Edit {{ $role->name }} & Permissions">
+                                                <i class="bi bi-pencil-square"></i> Edit
+                                            </a>
                                         </div>
                                     </th>
                                 @endforeach
@@ -173,7 +200,7 @@
                                         </td>
                                         @foreach($roles as $role)
                                             @php
-                                                $hasPermission = $role->hasPermissionTo($permName);
+                                                $hasPermission = $role->permissions->contains('name', $permName);
                                             @endphp
                                             <td class="text-center">
                                                 @if($hasPermission)
@@ -198,11 +225,18 @@
 
         <!-- Tab 2: Role Directory & Detailed Specifications -->
         <div class="tab-pane fade" id="roles" role="tabpanel">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="text-muted small">Registered system roles with their active accounts and granted permissions.</span>
+                <a href="{{ route('roles.create') }}" class="btn btn-primary btn-sm fw-semibold">
+                    <i class="bi bi-plus-circle me-1"></i> Add New Role
+                </a>
+            </div>
+
             <div class="row g-3">
                 @foreach($roles as $role)
                     @php
                         $meta = $roleMetadata[$role->name] ?? [];
-                        $rank = App\Models\User::roleRanks()[$role->name] ?? 0;
+                        $rank = App\Models\User::roleRanks()[$role->name] ?? 10;
                     @endphp
                     <div class="col-lg-6 col-xl-4">
                         <div class="gov-card p-3 h-100 d-flex flex-column border">
@@ -231,7 +265,7 @@
                                 </div>
                                 <div>
                                     <small class="text-muted d-block mb-1" style="font-size: 0.72rem; font-weight: 600;">GRANTED CAPABILITIES ({{ $role->permissions->count() }}):</small>
-                                    <div class="d-flex flex-wrap gap-1" style="max-height: 110px; overflow-y: auto;">
+                                    <div class="d-flex flex-wrap gap-1 mb-3" style="max-height: 90px; overflow-y: auto;">
                                         @forelse($role->permissions as $p)
                                             <span class="badge bg-light text-dark border" style="font-size: 0.68rem; font-family: monospace;">
                                                 {{ $p->name }}
@@ -241,10 +275,86 @@
                                         @endforelse
                                     </div>
                                 </div>
+
+                                <a href="{{ route('roles.edit', $role) }}" class="btn btn-outline-primary btn-sm w-100 fw-semibold">
+                                    <i class="bi bi-pencil-square me-1"></i> Edit Role &amp; Permissions
+                                </a>
                             </div>
                         </div>
                     </div>
                 @endforeach
+            </div>
+        </div>
+
+        <!-- Tab 3: Permissions Directory -->
+        <div class="tab-pane fade" id="permissions" role="tabpanel">
+            <div class="gov-card p-0 overflow-hidden shadow-sm">
+                <div class="p-3 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark">
+                            <i class="bi bi-key-fill me-1 text-purple" style="color: #7c3aed;"></i> Operational Permissions Directory
+                        </h6>
+                        <small class="text-muted">Registered capabilities in the system and their assigned roles.</small>
+                    </div>
+                    <a href="{{ route('permissions.create') }}" class="btn btn-primary btn-sm fw-semibold">
+                        <i class="bi bi-plus-circle me-1"></i> Add New Permission
+                    </a>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" style="font-size: 0.82rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3" style="width: 25%;">Permission Key</th>
+                                <th style="width: 10%;">Guard</th>
+                                <th style="width: 45%;">Assigned Roles</th>
+                                <th style="width: 10%;">Created</th>
+                                <th class="text-end pe-3" style="width: 10%;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($permissions as $perm)
+                                <tr>
+                                    <td class="ps-3">
+                                        <div class="fw-bold text-dark font-monospace" style="font-size: 0.82rem;">
+                                            {{ $perm->name }}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">
+                                            {{ $perm->guard_name }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @forelse($perm->roles as $r)
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.68rem;">
+                                                    {{ $r->name }}
+                                                </span>
+                                            @empty
+                                                <span class="text-muted" style="font-size: 0.72rem;">None</span>
+                                            @endforelse
+                                        </div>
+                                    </td>
+                                    <td class="text-muted small">
+                                        {{ $perm->created_at ? $perm->created_at->format('Y-m-d') : 'System' }}
+                                    </td>
+                                    <td class="text-end pe-3">
+                                        <a href="{{ route('permissions.edit', $perm) }}" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 0.75rem;">
+                                            <i class="bi bi-pencil-square me-1"></i> Edit
+                                        </a>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted">
+                                        No permissions registered in system.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>

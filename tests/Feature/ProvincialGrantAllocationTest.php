@@ -21,8 +21,8 @@ class ProvincialGrantAllocationTest extends TestCase
         $this->financialYear = FinancialYear::where('year', 2026)->first() ?? FinancialYear::first();
         $this->adminUser = User::where('email', 'admin@npc.gov.lk')->first() ?? User::factory()->create();
 
-        if (!$this->adminUser->hasRole('Provincial Treasury Admin')) {
-            $this->adminUser->assignRole('Provincial Treasury Admin');
+        if (!$this->adminUser->hasRole('Super Admin') && !$this->adminUser->hasRole('Treasury Admin')) {
+            $this->adminUser->assignRole('Super Admin');
         }
     }
 

@@ -206,7 +206,7 @@
                         <!-- Email -->
                         <div class="col-md-6">
                             <label for="email" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                Official Email Address <span class="text-danger">*</span>
+                                Email Address <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-envelope-at-fill"></i></span>

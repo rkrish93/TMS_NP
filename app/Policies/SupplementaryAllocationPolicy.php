@@ -12,7 +12,7 @@ class SupplementaryAllocationPolicy
 
     public function before(User $user, $ability)
     {
-        if ($user->hasRole('Super Admin') || $user->hasRole('Provincial Treasury Admin')) {
+        if ($user->isSuperAdmin() || $user->hasRole('Provincial Treasury Admin')) {
             return true;
         }
     }

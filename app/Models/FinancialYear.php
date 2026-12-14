@@ -13,6 +13,11 @@ class FinancialYear extends Model
         'year',
         'start_date',
         'end_date',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
     ];
 
     public function budgetAllocations()

@@ -7,7 +7,12 @@ use App\Models\FinancialYear;
 use App\Models\Vote;
 use App\Models\FinancialHead;
 use App\Models\AllocationDistribution;
+use App\Models\BudgetAllocation;
+use App\Models\SupplementaryAllocation;
+use App\Models\Virement;
+use App\Models\ImprestTypeSetting;
 use App\Models\InstitutionImprestRequest;
+use App\Models\InstitutionImprestRequestItem;
 use App\Models\InstitutionImprestDistribution;
 use App\Models\AuditLog;
 use App\Models\ApprovalHistory;
@@ -104,10 +109,247 @@ class ImprestManagementService
     }
 
     /**
+     * Compute live available balance for an Institution + Financial Year + ImprestTypeSetting item.
+     */
+    public function getItemAvailability(
+        int $institutionId,
+        int $financialYearId,
+        ImprestTypeSetting $setting,
+        ?int $excludeRequestId = null
+    ): array {
+        $fy = FinancialYear::find($financialYearId);
+        $isLineMinistry = $setting->category === ImprestTypeSetting::CATEGORY_LINE_MINISTRY;
+
+        // Matching votes assigned to this institution
+        $votesQuery = Vote::where(function ($q) use ($institutionId) {
+            $q->where('institution_id', $institutionId)
+              ->orWhereHas('institutions', function ($iq) use ($institutionId) {
+                  $iq->where('institutions.id', $institutionId);
+              });
+        });
+
+        $totalAllocated = 0.0;
+        $primaryVote = null;
+        $primaryHead = null;
+
+        if ($setting->category === ImprestTypeSetting::CATEGORY_RECURRENT) {
+            if ($setting->sub_project_id) {
+                $spCode = $setting->subProject?->code;
+                $votesQuery->where(function ($q) use ($setting, $spCode) {
+                    $q->where('sub_project_id', $setting->sub_project_id);
+                    if ($spCode !== null && $spCode !== '') {
+                        $q->orWhereRaw('CAST(sub_project AS UNSIGNED) = ?', [(int) $spCode]);
+                    }
+                });
+            }
+
+            $objectCodes = $setting->object_codes_list;
+            if (!empty($objectCodes)) {
+                $votesQuery->whereIn('object_code', $objectCodes);
+            }
+
+            $matchedVotes = $votesQuery->get();
+            $voteIds = $matchedVotes->pluck('id');
+            $primaryVote = $matchedVotes->first();
+            $primaryHead = !empty($objectCodes)
+                ? FinancialHead::whereIn('code', $objectCodes)->first()
+                : null;
+
+            if ($voteIds->isNotEmpty()) {
+                $allocSum = (float) BudgetAllocation::whereIn('vote_id', $voteIds)
+                    ->where('financial_year_id', $financialYearId)
+                    ->where('status', 'approved')
+                    ->sum('amount');
+
+                if ($allocSum == 0 && $fy && (int) $fy->year === 2026) {
+                    $allocSum = (float) $matchedVotes->sum('initial_budget_2026');
+                }
+
+                $suppSum = (float) SupplementaryAllocation::whereIn('vote_id', $voteIds)
+                    ->where('financial_year_id', $financialYearId)
+                    ->where('status', 'approved')
+                    ->sum('amount');
+
+                $virSum = (float) Virement::whereIn('vote_id', $voteIds)
+                    ->where('financial_year_id', $financialYearId)
+                    ->sum('amount');
+
+                $totalAllocated = max(0.0, $allocSum + $suppSum - $virSum);
+            }
+        } elseif ($setting->category === ImprestTypeSetting::CATEGORY_CAPITAL) {
+            if ($setting->sub_project_id) {
+                $spCode = $setting->subProject?->code;
+                $votesQuery->where(function ($q) use ($setting, $spCode) {
+                    $q->where('sub_project_id', $setting->sub_project_id);
+                    if ($spCode !== null && $spCode !== '') {
+                        $q->orWhereRaw('CAST(sub_project AS UNSIGNED) = ?', [(int) $spCode]);
+                    }
+                });
+            }
+
+            $matchedVotes = (clone $votesQuery)
+                ->whereRaw('CAST(object_code AS UNSIGNED) >= 2000')
+                ->get();
+
+            // Fallback to all votes under that sub-project if none have object_code >= 2000
+            if ($matchedVotes->isEmpty()) {
+                $matchedVotes = $votesQuery->get();
+            }
+
+            $voteIds = $matchedVotes->pluck('id');
+            $primaryVote = $matchedVotes->first();
+            $primaryHead = $primaryVote && $primaryVote->object_code
+                ? FinancialHead::where('code', $primaryVote->object_code)->first()
+                : null;
+
+            if ($voteIds->isNotEmpty()) {
+                $allocSum = (float) BudgetAllocation::whereIn('vote_id', $voteIds)
+                    ->where('financial_year_id', $financialYearId)
+                    ->where('status', 'approved')
+                    ->sum('amount');
+
+                if ($allocSum == 0 && $fy && (int) $fy->year === 2026) {
+                    $allocSum = (float) $matchedVotes->sum('initial_budget_2026');
+                }
+
+                $suppSum = (float) SupplementaryAllocation::whereIn('vote_id', $voteIds)
+                    ->where('financial_year_id', $financialYearId)
+                    ->where('status', 'approved')
+                    ->sum('amount');
+
+                $virSum = (float) Virement::whereIn('vote_id', $voteIds)
+                    ->where('financial_year_id', $financialYearId)
+                    ->sum('amount');
+
+                $totalAllocated = max(0.0, $allocSum + $suppSum - $virSum);
+            }
+        } else {
+            // Line Ministry: Sub-Project dependent (same as Capital), with fallback to ministry supplementary allocations
+            if ($setting->sub_project_id) {
+                $spCode = $setting->subProject?->code;
+                $votesQuery->where(function ($q) use ($setting, $spCode) {
+                    $q->where('sub_project_id', $setting->sub_project_id);
+                    if ($spCode !== null && $spCode !== '') {
+                        $q->orWhereRaw('CAST(sub_project AS UNSIGNED) = ?', [(int) $spCode]);
+                    }
+                });
+
+                $matchedVotes = $votesQuery->get();
+                $voteIds = $matchedVotes->pluck('id');
+                $primaryVote = $matchedVotes->first();
+                $primaryHead = $primaryVote && $primaryVote->object_code
+                    ? FinancialHead::where('code', $primaryVote->object_code)->first()
+                    : null;
+
+                if ($voteIds->isNotEmpty()) {
+                    $allocSum = (float) BudgetAllocation::whereIn('vote_id', $voteIds)
+                        ->where('financial_year_id', $financialYearId)
+                        ->where('status', 'approved')
+                        ->sum('amount');
+
+                    if ($allocSum == 0 && $fy && (int) $fy->year === 2026) {
+                        $allocSum = (float) $matchedVotes->sum('initial_budget_2026');
+                    }
+
+                    $suppSum = (float) SupplementaryAllocation::whereIn('vote_id', $voteIds)
+                        ->where('financial_year_id', $financialYearId)
+                        ->where('status', 'approved')
+                        ->sum('amount');
+
+                    $virSum = (float) Virement::whereIn('vote_id', $voteIds)
+                        ->where('financial_year_id', $financialYearId)
+                        ->sum('amount');
+
+                    $totalAllocated = max(0.0, $allocSum + $suppSum - $virSum);
+                }
+            } else {
+                $instVoteIds = $votesQuery->pluck('id');
+                if ($instVoteIds->isNotEmpty()) {
+                    $totalAllocated = (float) SupplementaryAllocation::whereIn('vote_id', $instVoteIds)
+                        ->where('financial_year_id', $financialYearId)
+                        ->where('source', 'ministry')
+                        ->where('status', 'approved')
+                        ->sum('amount');
+                }
+            }
+        }
+
+        // Subtract already submitted/certified/verified/issued request items for this Institution + FY + Setting
+        $usedQuery = InstitutionImprestRequestItem::where('imprest_type_setting_id', $setting->id)
+            ->whereHas('imprestRequest', function ($q) use ($institutionId, $financialYearId, $excludeRequestId) {
+                $q->where('institution_id', $institutionId)
+                  ->where('financial_year_id', $financialYearId)
+                  ->whereIn('status', [
+                      InstitutionImprestRequest::STATUS_SUBMITTED,
+                      InstitutionImprestRequest::STATUS_CERTIFIED,
+                      InstitutionImprestRequest::STATUS_VERIFIED,
+                      InstitutionImprestRequest::STATUS_ISSUED,
+                  ]);
+                if ($excludeRequestId) {
+                    $q->where('id', '!=', $excludeRequestId);
+                }
+            });
+
+        $totalUsed = (float) $usedQuery->sum('requested_amount');
+        $availableBalance = max(0.0, $totalAllocated - $totalUsed);
+
+        return [
+            'total_allocated'     => $totalAllocated,
+            'total_used'          => $totalUsed,
+            'available_balance'   => $availableBalance,
+            'formatted_available' => number_format($availableBalance, 2),
+            'is_line_ministry'    => $isLineMinistry,
+            'primary_vote_id'     => $primaryVote?->id,
+            'primary_head_id'     => $primaryHead?->id,
+        ];
+    }
+
+    /**
      * Evaluate adequacy of funds for a specific request.
      */
     public function evaluateRequest(InstitutionImprestRequest $request): array
     {
+        if ($request->items()->exists()) {
+            $request->loadMissing('items.setting');
+            $available = (float) $request->items->sum('available_balance');
+            $requested = (float) $request->requested_amount;
+            $isLineMinistry = $request->request_type === ImprestTypeSetting::CATEGORY_LINE_MINISTRY;
+            $isSufficient = $isLineMinistry || ($requested <= $available && $available > 0);
+            $variance = $available - $requested;
+            $recommendedAmount = $isLineMinistry ? $requested : ($isSufficient ? $requested : max(0.0, $available));
+
+            return [
+                'total_distributed'    => $available,
+                'total_issued'         => 0.0,
+                'total_in_pipeline'    => 0.0,
+                'available_balance'    => $available,
+                'uncommitted_balance'  => $available,
+                'distribution_records' => collect(),
+                'prior_issued'         => collect(),
+                'requested_amount'     => $requested,
+                'is_sufficient'        => $isSufficient,
+                'variance'             => $variance,
+                'recommended_amount'   => $recommendedAmount,
+            ];
+        }
+
+        if (!$request->vote_id || !$request->financial_head_id) {
+            $requested = (float) $request->requested_amount;
+            return [
+                'total_distributed'    => 0.0,
+                'total_issued'         => 0.0,
+                'total_in_pipeline'    => 0.0,
+                'available_balance'    => 0.0,
+                'uncommitted_balance'  => 0.0,
+                'distribution_records' => collect(),
+                'prior_issued'         => collect(),
+                'requested_amount'     => $requested,
+                'is_sufficient'        => true,
+                'variance'             => 0.0,
+                'recommended_amount'   => $requested,
+            ];
+        }
+
         $availability = $this->getAvailability(
             $request->institution_id,
             $request->financial_year_id,
@@ -173,19 +415,75 @@ class ImprestManagementService
 
             $referenceNo = $data['reference_no'] ?? $this->generateReferenceNo($institution, $financialYear);
 
+            $hasItems = !empty($data['items']) && is_array($data['items']);
+            $preparedItems = [];
+            $totalRequested = (float) ($data['requested_amount'] ?? 0);
+            $primaryVoteId = $data['vote_id'] ?? null;
+            $primaryHeadId = $data['financial_head_id'] ?? null;
+            $requestType = $data['request_type'] ?? null;
+            $description = trim((string) ($data['description'] ?? ''));
+
+            if ($hasItems) {
+                $totalRequested = 0.0;
+                $summaryParts = [];
+
+                foreach ($data['items'] as $itemRow) {
+                    $setting = ImprestTypeSetting::with('subProject')->findOrFail($itemRow['imprest_type_setting_id']);
+                    $avail = $this->getItemAvailability($institution->id, $financialYear->id, $setting);
+                    $amt = round((float) $itemRow['requested_amount'], 2);
+                    $totalRequested += $amt;
+
+                    if (!$primaryVoteId && !empty($avail['primary_vote_id'])) {
+                        $primaryVoteId = $avail['primary_vote_id'];
+                    }
+                    if (!$primaryHeadId && !empty($avail['primary_head_id'])) {
+                        $primaryHeadId = $avail['primary_head_id'];
+                    }
+
+                    $codesList = $setting->object_codes_list;
+                    $preparedItems[] = [
+                        'imprest_type_setting_id' => $setting->id,
+                        'request_type'            => $setting->category,
+                        'sub_project_id'          => $setting->sub_project_id,
+                        'object_code'             => !empty($codesList) ? \Illuminate\Support\Str::limit(implode(', ', $codesList), 185, '...') : null,
+                        'item_name'               => $setting->dropdown_label,
+                        'available_balance'       => $avail['available_balance'],
+                        'requested_amount'        => $amt,
+                        'remarks'                 => $itemRow['remarks'] ?? null,
+                    ];
+
+                    $summaryParts[] = $setting->dropdown_label;
+                }
+
+                if ($description === '') {
+                    $typeLabel = match ($requestType) {
+                        'recurrent'     => 'Recurrent',
+                        'capital'       => 'Capital',
+                        'line_ministry' => 'Line Ministry',
+                        default         => 'Imprest',
+                    };
+                    $description = $typeLabel . ' Imprest Request: ' . implode(', ', array_slice($summaryParts, 0, 5));
+                }
+            }
+
             $imprest = InstitutionImprestRequest::create([
                 'institution_id'     => $institution->id,
                 'financial_year_id'  => $financialYear->id,
-                'vote_id'            => $data['vote_id'],
-                'financial_head_id'  => $data['financial_head_id'],
+                'vote_id'            => $primaryVoteId,
+                'financial_head_id'  => $primaryHeadId,
+                'request_type'       => $requestType,
                 'month'              => (int) $data['month'],
-                'requested_amount'   => (float) $data['requested_amount'],
-                'description'        => $data['description'] ?? null,
+                'requested_amount'   => round($totalRequested, 2),
+                'description'        => $description ?: null,
                 'status'             => InstitutionImprestRequest::STATUS_SUBMITTED,
                 'reference_no'       => $referenceNo,
                 'submitted_at'       => $data['submitted_at'] ?? now()->toDateString(),
                 'created_by_user_id' => $user->id,
             ]);
+
+            foreach ($preparedItems as $itemData) {
+                $imprest->items()->create($itemData);
+            }
 
             AuditLog::create([
                 'user_id'      => $user->id,
@@ -193,7 +491,7 @@ class ImprestManagementService
                 'table_name'   => 'institution_imprest_requests',
                 'record_id'    => $imprest->id,
                 'old_values'   => null,
-                'new_values'   => $imprest->toArray(),
+                'new_values'   => $imprest->load('items')->toArray(),
                 'performed_at' => now(),
             ]);
 

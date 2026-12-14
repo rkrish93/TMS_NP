@@ -161,12 +161,20 @@
             <tbody>
                 <tr>
                     <td>
-                        <strong class="font-monospace">Vote {{ $imprest->vote->number }}</strong>
-                        <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->vote->description }}</div>
+                        @if($imprest->vote)
+                            <strong class="font-monospace">Vote {{ $imprest->vote->number }}</strong>
+                            <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->vote->description }}</div>
+                        @else
+                            <strong>{{ $imprest->request_type_label }}</strong>
+                        @endif
                     </td>
                     <td>
-                        <strong class="font-monospace">Head {{ $imprest->financialHead->code }}</strong>
-                        <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->financialHead->description }}</div>
+                        @if($imprest->financialHead)
+                            <strong class="font-monospace">Head {{ $imprest->financialHead->code }}</strong>
+                            <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->financialHead->description }}</div>
+                        @else
+                            <span class="text-muted">{{ $imprest->items->pluck('item_name')->implode(', ') ?: '-' }}</span>
+                        @endif
                     </td>
                     <td>
                         <strong>{{ $imprest->month_name }}</strong>

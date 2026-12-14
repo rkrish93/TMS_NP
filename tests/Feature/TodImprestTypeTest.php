@@ -14,7 +14,7 @@ class TodImprestTypeTest extends TestCase
 {
     protected User $adminUser;
     protected array $createdTypeIds = [];
-    protected array $createdRequestIds = [];
+    protected array $createdReceiptIds = [];
 
     protected function setUp(): void
     {
@@ -25,8 +25,8 @@ class TodImprestTypeTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (!empty($this->createdRequestIds)) {
-            ImprestRequest::whereIn('id', $this->createdRequestIds)->delete();
+        if (!empty($this->createdReceiptIds)) {
+            \App\Models\ImprestReceipt::whereIn('id', $this->createdReceiptIds)->delete();
         }
 
         if (!empty($this->createdTypeIds)) {
@@ -155,39 +155,39 @@ class TodImprestTypeTest extends TestCase
         $this->assertContains('Teachers Salary Imprest', $names);
     }
 
-    public function test_tod_requisition_can_be_stored_with_type_and_sub_type(): void
+    public function test_tod_received_imprest_can_be_stored_with_type_and_sub_type(): void
     {
         $fy = FinancialYear::where('year', 2026)->first() ?? FinancialYear::first();
-        $vote = Vote::first();
-        $head = FinancialHead::first();
 
         $mainType = TodImprestType::where('code', 'RECURRENT')->first();
         $subType = TodImprestType::where('code', 'REC_TEACHER_SAL')->first();
 
+        $refNo = 'TOD/TYPE/' . uniqid();
+        $rcptNo = 'RCPT/TYPE/' . uniqid();
+
         $payload = [
             'financial_year_id'   => $fy->id,
+            'reference_no'        => $refNo,
+            'receipt_number'      => $rcptNo,
+            'received_at'         => '2026-04-01',
+            'received_amount'     => 75000000.00,
             'imprest_type_id'     => $mainType->id,
             'imprest_sub_type_id' => $subType->id,
-            'vote_id'             => $vote->id,
-            'financial_head_id'   => $head->id,
-            'month'               => 4,
-            'requested_amount'    => 75000000.00,
-            'submitted_at'        => '2026-04-01',
-            'description'         => 'Monthly recurrent grant for teachers salaries under Recurrent/Teachers Salary',
+            'remarks'             => 'Monthly recurrent grant received for teachers salaries',
         ];
 
         $response = $this->actingAs($this->adminUser)->post(route('tod-imprests.store'), $payload);
         $response->assertSessionHas('success');
 
-        $imprest = ImprestRequest::where('description', 'like', '%Monthly recurrent grant for teachers salaries%')->first();
-        $this->assertNotNull($imprest);
-        $this->createdRequestIds[] = $imprest->id;
+        $receipt = \App\Models\ImprestReceipt::where('reference_no', $refNo)->first();
+        $this->assertNotNull($receipt);
+        $this->createdReceiptIds[] = $receipt->id;
 
-        $this->assertEquals($mainType->id, $imprest->imprest_type_id);
-        $this->assertEquals($subType->id, $imprest->imprest_sub_type_id);
+        $this->assertEquals($mainType->id, $receipt->imprest_type_id);
+        $this->assertEquals($subType->id, $receipt->imprest_sub_type_id);
 
         // Also check show view displays the types
-        $showResponse = $this->actingAs($this->adminUser)->get(route('tod-imprests.show', $imprest));
+        $showResponse = $this->actingAs($this->adminUser)->get(route('tod-imprests.show', $receipt));
         $showResponse->assertStatus(200);
         $showResponse->assertSee('Recurrent Imprest');
         $showResponse->assertSee('Teachers Salary Imprest');

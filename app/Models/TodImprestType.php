@@ -59,6 +59,26 @@ class TodImprestType extends Model
         return $this->hasMany(ImprestRequest::class, 'imprest_sub_type_id');
     }
 
+    public function imprestReceipts()
+    {
+        return $this->hasMany(ImprestReceipt::class, 'imprest_type_id');
+    }
+
+    public function subTypeImprestReceipts()
+    {
+        return $this->hasMany(ImprestReceipt::class, 'imprest_sub_type_id');
+    }
+
+    public function imprestReceiptItems()
+    {
+        return $this->hasMany(ImprestReceiptItem::class, 'imprest_type_id');
+    }
+
+    public function subTypeImprestReceiptItems()
+    {
+        return $this->hasMany(ImprestReceiptItem::class, 'imprest_sub_type_id');
+    }
+
     /* Scopes */
     public function scopeMainTypes(Builder $query): Builder
     {

@@ -18,7 +18,7 @@ class AllocationDistributionStoreRequest extends FormRequest
             'source_allocation_id' => 'required|exists:budget_allocations,id|or_exists:supplementary_allocations,id',
             'institution_id'       => 'required|exists:institutions,id',
             'vote_id'              => 'required|exists:votes,id',
-            'financial_head_id'    => 'required|exists:financial_heads,id',
+            'financial_head_id'    => 'required|exists:object_code,id',
             'amount'               => 'required|numeric|min:0.01',
             'reference_no'         => 'required|string|unique:allocation_distributions,reference_no',
             'distributed_at'       => 'required|date',

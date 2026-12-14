@@ -44,7 +44,7 @@ class UserController extends Controller
 
         // Summary metrics
         $metricsQuery = User::query();
-        if ($actor->isInstituteAdmin() && !$actor->isTreasuryAdmin() && $actor->institution_id) {
+        if ($actor->isRestrictedToInstitution()) {
             $metricsQuery->where('institution_id', $actor->institution_id);
         }
 
@@ -58,8 +58,12 @@ class UserController extends Controller
             $availableRoles = User::standardRoles();
         }
 
-        // Institutions list - show all institutions registered in institution management
-        $institutions = Institution::orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC")->get();
+        // Institutions list - strictly scoped for non-treasury users
+        if ($actor->isRestrictedToInstitution()) {
+            $institutions = Institution::where('id', $actor->institution_id)->get();
+        } else {
+            $institutions = Institution::orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC")->get();
+        }
 
         $userLevels = User::userLevels();
 
@@ -88,14 +92,21 @@ class UserController extends Controller
         $userLevels = User::userLevels();
         $assignableRoles = User::assignableRolesFor($actor);
 
-        // Show all institutions registered in institution management
-        $institutions = Institution::orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC")->get();
-        $defaultLevel = ($actor->isInstituteAdmin() && !$actor->isTreasuryAdmin()) ? 'provincial_institution' : 'npc_treasury';
+        // Institutions list - strictly scoped to user's assigned institution for non-treasury users
+        if ($actor->isRestrictedToInstitution()) {
+            $institutions = Institution::where('id', $actor->institution_id)->get();
+            $defaultLevel = 'provincial_institution';
+        } else {
+            $institutions = Institution::orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC")->get();
+            $defaultLevel = 'npc_treasury';
+        }
 
         $treasuryRoles = User::rolesForUserLevel('npc_treasury');
         $institutionRoles = User::rolesForUserLevel('provincial_institution');
+        $designations = User::designations();
+        $treasuryInstitution = UserService::resolveTreasuryInstitution();
 
-        return view('users.create', compact('userLevels', 'assignableRoles', 'institutions', 'defaultLevel', 'treasuryRoles', 'institutionRoles'));
+        return view('users.create', compact('userLevels', 'assignableRoles', 'institutions', 'defaultLevel', 'treasuryRoles', 'institutionRoles', 'designations', 'treasuryInstitution'));
     }
 
     /**
@@ -149,13 +160,22 @@ class UserController extends Controller
             $assignableRoles[] = $currentRole;
         }
 
-        // Show all institutions registered in institution management
-        $institutions = Institution::orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC")->get();
+        // Institutions list - strictly scoped for non-treasury users
+        if ($actor->isRestrictedToInstitution()) {
+            if ((int)$user->institution_id !== (int)$actor->institution_id) {
+                abort(403, 'A user from one institution must never edit another institution\'s records.');
+            }
+            $institutions = Institution::where('id', $actor->institution_id)->get();
+        } else {
+            $institutions = Institution::orderByRaw("CAST(REGEXP_REPLACE(IFNULL(head_no,'999'), '[^0-9]', '') AS UNSIGNED) ASC, head_no ASC, name ASC")->get();
+        }
 
         $treasuryRoles = User::rolesForUserLevel('npc_treasury');
         $institutionRoles = User::rolesForUserLevel('provincial_institution');
+        $designations = User::designations();
+        $treasuryInstitution = UserService::resolveTreasuryInstitution();
 
-        return view('users.edit', compact('user', 'userLevels', 'assignableRoles', 'institutions', 'treasuryRoles', 'institutionRoles'));
+        return view('users.edit', compact('user', 'userLevels', 'assignableRoles', 'institutions', 'treasuryRoles', 'institutionRoles', 'designations', 'treasuryInstitution'));
     }
 
     /**

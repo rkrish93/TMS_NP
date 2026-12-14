@@ -76,10 +76,15 @@ class StoreUserRequest extends FormRequest
                 $validator->errors()->add('role', "You do not have authorization to assign the role '{$requestedRole}'.");
             }
 
-            // 2. Institution Administrator can only register Provincial Institution users
-            if ($actor->isInstituteAdmin() && !$actor->isTreasuryAdmin()) {
+            // 2. Strict Institutional Isolation: non-treasury users can only register for their assigned institution
+            if ($actor->isRestrictedToInstitution()) {
                 if ($this->input('user_level') !== 'provincial_institution') {
-                    $validator->errors()->add('user_level', 'Institution Administrators can only register Provincial Institution users.');
+                    $validator->errors()->add('user_level', 'Institution users can only register Provincial Institution users.');
+                }
+
+                $reqInst = (int) $this->input('institution_id');
+                if ($reqInst !== (int) $actor->institution_id) {
+                    $validator->errors()->add('institution_id', 'A user from one institution must never create records for another institution.');
                 }
             }
         });

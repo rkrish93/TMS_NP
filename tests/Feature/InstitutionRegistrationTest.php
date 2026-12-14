@@ -22,7 +22,7 @@ class InstitutionRegistrationTest extends TestCase
 
     protected function tearDown(): void
     {
-        Institution::where('id', '>', 32)->delete();
+        Institution::where('id', '>', 32)->where('head_no', '!=', '472')->delete();
         AuditLog::where('record_id', '>', 32)->where('table_name', 'institutions')->delete();
         parent::tearDown();
     }
@@ -332,5 +332,44 @@ class InstitutionRegistrationTest extends TestCase
 
         $response = $this->actingAs($this->user)->post(route('institutions.store'), $invalidPayload);
         $response->assertSessionHasErrors(['bank_name']);
+    }
+
+    public function test_institution_pagination_and_per_page_controls(): void
+    {
+        $response = $this->actingAs($this->user)->get(route('institutions.index'));
+        $response->assertStatus(200);
+
+        // Verify all institutions are paginated (default 10 per page => 4 pages)
+        $paginator = $response->viewData('institutions');
+        $this->assertGreaterThanOrEqual(32, $paginator->total());
+        $this->assertEquals(10, $paginator->perPage());
+        $this->assertEquals(4, $paginator->lastPage());
+        $this->assertTrue($paginator->hasPages());
+
+        // Verify pagination controls are visible
+        $response->assertSee('Showing');
+        $response->assertSee('of');
+        $response->assertSee('institutions');
+
+        // Verify page 2 navigation works
+        $page2Res = $this->actingAs($this->user)->get(route('institutions.index', ['page' => 2]));
+        $page2Res->assertStatus(200);
+        $page2Paginator = $page2Res->viewData('institutions');
+        $this->assertEquals(2, $page2Paginator->currentPage());
+        $this->assertEquals(10, $page2Paginator->count());
+
+        // Verify per_page parameter (e.g. 25 per page => 2 pages)
+        $perPageRes = $this->actingAs($this->user)->get(route('institutions.index', ['per_page' => 25]));
+        $perPageRes->assertStatus(200);
+        $perPagePaginator = $perPageRes->viewData('institutions');
+        $this->assertEquals(25, $perPagePaginator->count());
+        $this->assertEquals(2, $perPagePaginator->lastPage());
+
+        // Verify per_page=100 (All) shows all institutions on a single page
+        $allRes = $this->actingAs($this->user)->get(route('institutions.index', ['per_page' => 100]));
+        $allRes->assertStatus(200);
+        $allPaginator = $allRes->viewData('institutions');
+        $this->assertGreaterThanOrEqual(32, $allPaginator->count());
+        $this->assertFalse($allPaginator->hasPages());
     }
 }

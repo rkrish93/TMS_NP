@@ -117,7 +117,7 @@
                 </select>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">BANK</label>
                 <select name="bank_name" class="form-select form-select-sm">
                     <option value="">All Banks</option>
@@ -133,6 +133,17 @@
                     <option value="">All Statuses</option>
                     <option value="1" {{ request('status') === '1' ? 'selected' : '' }}>Active</option>
                     <option value="0" {{ request('status') === '0' ? 'selected' : '' }}>Inactive</option>
+                </select>
+            </div>
+
+            <div class="col-md-1">
+                <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">PER PAGE</label>
+                <select name="per_page" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="10" {{ request('per_page', 10) == 10 ? 'selected' : '' }}>10</option>
+                    <option value="15" {{ request('per_page') == 15 ? 'selected' : '' }}>15</option>
+                    <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
+                    <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>
+                    <option value="100" {{ request('per_page') == 100 ? 'selected' : '' }}>All</option>
                 </select>
             </div>
 
@@ -349,7 +360,7 @@
                 {{ $institutions->links() }}
             @else
                 <div class="d-flex justify-content-between align-items-center text-muted" style="font-size: 0.82rem;">
-                    <span>Showing <strong class="text-dark">{{ $institutions->total() }}</strong> of <strong class="text-dark">{{ $institutions->total() }}</strong> institutions</span>
+                    <span>Showing <strong class="text-dark">{{ $institutions->firstItem() ?? ($institutions->total() > 0 ? 1 : 0) }}</strong> to <strong class="text-dark">{{ $institutions->lastItem() ?? $institutions->total() }}</strong> of <strong class="text-dark">{{ $institutions->total() }}</strong> institutions</span>
                     <span class="badge bg-light text-muted border">Page 1 of 1</span>
                 </div>
             @endif

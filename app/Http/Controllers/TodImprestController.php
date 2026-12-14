@@ -3,12 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreTodImprestRequest;
-use App\Http\Requests\StoreTodImprestReceiptRequest;
-use App\Models\ImprestRequest;
 use App\Models\ImprestReceipt;
 use App\Models\FinancialYear;
-use App\Models\Vote;
-use App\Models\FinancialHead;
 use App\Models\TodImprestType;
 use App\Services\TodImprestService;
 use Illuminate\Http\Request;
@@ -25,138 +21,172 @@ class TodImprestController extends Controller
     }
 
     /**
-     * Display a listing of Imprests requested from and received from TOD.
+     * Display a listing of Imprests Received from TOD.
      */
     public function index(Request $request)
     {
-        $search       = $request->input('search');
-        $statusFilter = $request->input('status');
-        $fyFilter     = $request->input('financial_year_id');
-        $voteFilter   = $request->input('vote_id');
-        $monthFilter  = $request->input('month');
-        $typeFilter   = $request->input('imprest_type_id');
+        $search     = $request->input('search');
+        $fyFilter   = $request->input('financial_year_id');
+        $typeFilter = $request->input('imprest_type_id');
+        $dateFrom   = $request->input('date_from');
+        $dateTo     = $request->input('date_to');
 
-        $query = ImprestRequest::with([
+        $query = ImprestReceipt::with([
             'financialYear',
-            'vote',
-            'financialHead',
-            'createdBy',
-            'approvedBy',
-            'receipts',
             'imprestType',
             'imprestSubType',
+            'items.imprestType',
+            'items.imprestSubType',
+            'receivedBy',
         ]);
-
-        if ($statusFilter) {
-            $query->where('status', $statusFilter);
-        }
 
         if ($fyFilter) {
             $query->where('financial_year_id', $fyFilter);
         }
 
-        if ($voteFilter) {
-            $query->where('vote_id', $voteFilter);
-        }
-
-        if ($monthFilter) {
-            $query->where('month', $monthFilter);
-        }
-
         if ($typeFilter) {
-            $query->where('imprest_type_id', $typeFilter);
+            $query->where(function ($q) use ($typeFilter) {
+                $q->where('imprest_type_id', $typeFilter)
+                  ->orWhereHas('items', fn($iq) => $iq->where('imprest_type_id', $typeFilter));
+            });
+        }
+
+        if ($dateFrom) {
+            $query->whereDate('received_at', '>=', $dateFrom);
+        }
+
+        if ($dateTo) {
+            $query->whereDate('received_at', '<=', $dateTo);
         }
 
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('reference_no', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhereHas('receipts', function ($rQuery) use ($search) {
-                      $rQuery->where('reference_no', 'like', "%{$search}%");
-                  });
+                  ->orWhere('receipt_number', 'like', "%{$search}%")
+                  ->orWhere('remarks', 'like', "%{$search}%");
             });
         }
 
-        $requests = $query->orderBy('submitted_at', 'desc')->paginate(15)->appends($request->query());
+        $receipts = $query
+            ->orderBy('received_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(15)
+            ->appends($request->query());
 
-        // Macro Summary for TOD Inflows
-        $summary = $this->todService->getTodSummary($fyFilter ? (int)$fyFilter : null);
+        // Macro Summary for TOD Received Inflows
+        $summary = $this->todService->getTodSummary(
+            $fyFilter ? (int) $fyFilter : null,
+            $typeFilter ? (int) $typeFilter : null
+        );
 
         // Filter Dropdowns
         $financialYears  = FinancialYear::orderBy('year', 'desc')->get();
-        $votes           = Vote::where('is_active', true)->orderBy('number')->get();
         $todImprestTypes = TodImprestType::mainTypes()->active()->orderBy('sort_order')->orderBy('name')->get();
 
         return view('tod_imprests.index', compact(
-            'requests',
+            'receipts',
             'summary',
             'financialYears',
-            'votes',
             'todImprestTypes'
         ));
     }
 
     /**
-     * Show the form for creating a new Imprest Requisition to TOD.
+     * Show the form for recording a new Received Imprest from TOD.
      */
     public function create()
     {
-        $financialYears  = FinancialYear::orderBy('year', 'desc')->get();
-        $activeYear      = FinancialYear::where('is_active', true)->first() ?? FinancialYear::first();
-        $votes           = Vote::where('is_active', true)->orderBy('number')->get();
-        $financialHeads  = FinancialHead::where('is_active', true)->orderBy('code')->get();
-        $mainTypes       = TodImprestType::mainTypes()->active()->with(['subTypes' => function ($q) {
+        $this->authorizeCentralTreasury();
+
+        $financialYears = FinancialYear::orderBy('year', 'desc')->get();
+        $activeYear     = FinancialYear::where('is_active', true)->first() ?? FinancialYear::first();
+        $mainTypes      = TodImprestType::mainTypes()->active()->with(['subTypes' => function ($q) {
             $q->active()->orderBy('sort_order')->orderBy('name');
         }])->orderBy('sort_order')->orderBy('name')->get();
 
         return view('tod_imprests.create', compact(
             'financialYears',
             'activeYear',
-            'votes',
-            'financialHeads',
             'mainTypes'
         ));
     }
 
     /**
-     * Store a newly created Imprest Requisition to TOD.
+     * Store a newly recorded Received Imprest from TOD.
      */
     public function store(StoreTodImprestRequest $request)
     {
-        $imprest = $this->todService->createRequest($request->validated(), Auth::user());
+        $this->authorizeCentralTreasury();
 
-        return redirect()->route('tod-imprests.show', $imprest)
-            ->with('success', "Imprest requisition '{$imprest->reference_no}' to Treasury Operations Department (TOD) created successfully.");
+        $receipt = $this->todService->recordDirectReceipt($request->validated(), Auth::user());
+
+        return redirect()->route('tod-imprests.index')
+            ->with('success', "Received Imprest '{$receipt->reference_no}' (Receipt No: {$receipt->receipt_number}) of LKR " . number_format($receipt->received_amount, 2) . " recorded successfully.");
     }
 
     /**
-     * Display the specified TOD Imprest Request, receipts ledger, and fulfillment progress.
+     * Display the specified Received Imprest from TOD record.
      */
-    public function show(ImprestRequest $todImprest)
+    public function show(ImprestReceipt $todImprest)
     {
         $todImprest->load([
             'financialYear',
-            'vote',
-            'financialHead',
-            'createdBy',
-            'approvedBy',
-            'receipts.receivedBy',
             'imprestType',
             'imprestSubType',
+            'items.imprestType',
+            'items.imprestSubType',
+            'receivedBy',
         ]);
 
-        return view('tod_imprests.show', compact('todImprest'));
+        return view('tod_imprests.show', ['receipt' => $todImprest]);
     }
 
     /**
-     * Record a new Imprest Receipt from TOD against this requisition.
+     * Show the form for editing the specified Received Imprest from TOD.
      */
-    public function storeReceipt(StoreTodImprestReceiptRequest $request, ImprestRequest $todImprest)
+    public function edit(ImprestReceipt $todImprest)
     {
-        $receipt = $this->todService->recordReceipt($todImprest, $request->validated(), Auth::user());
+        $this->authorizeCentralTreasury();
 
-        return redirect()->route('tod-imprests.show', $todImprest)
-            ->with('success', "Imprest receipt '{$receipt->reference_no}' of LKR " . number_format($receipt->received_amount, 2) . " successfully recorded from TOD.");
+        $todImprest->load(['items.imprestType', 'items.imprestSubType']);
+
+        $financialYears = FinancialYear::orderBy('year', 'desc')->get();
+        $mainTypes      = TodImprestType::mainTypes()->active()->with(['subTypes' => function ($q) {
+            $q->active()->orderBy('sort_order')->orderBy('name');
+        }])->orderBy('sort_order')->orderBy('name')->get();
+
+        return view('tod_imprests.edit', [
+            'receipt'        => $todImprest,
+            'financialYears' => $financialYears,
+            'mainTypes'      => $mainTypes,
+        ]);
+    }
+
+    /**
+     * Update the specified Received Imprest from TOD record.
+     */
+    public function update(StoreTodImprestRequest $request, ImprestReceipt $todImprest)
+    {
+        $this->authorizeCentralTreasury();
+
+        $updated = $this->todService->updateDirectReceipt($todImprest, $request->validated(), Auth::user());
+
+        return redirect()->route('tod-imprests.index')
+            ->with('success', "Received Imprest '{$updated->reference_no}' updated successfully.");
+    }
+
+    /**
+     * Remove the specified Received Imprest from TOD record.
+     */
+    public function destroy(ImprestReceipt $todImprest)
+    {
+        $this->authorizeCentralTreasury();
+
+        $ref = $todImprest->reference_no;
+        $this->todService->deleteDirectReceipt($todImprest, Auth::user());
+
+        return redirect()->route('tod-imprests.index')
+            ->with('success', "Received Imprest '{$ref}' deleted successfully.");
     }
 
     /**
@@ -164,8 +194,23 @@ class TodImprestController extends Controller
      */
     public function printReceiptVoucher(ImprestReceipt $receipt)
     {
-        $receipt->load(['imprestRequest.financialYear', 'imprestRequest.vote', 'imprestRequest.financialHead', 'receivedBy']);
+        $receipt->load([
+            'financialYear',
+            'imprestType',
+            'imprestSubType',
+            'items.imprestType',
+            'items.imprestSubType',
+            'receivedBy',
+        ]);
 
         return view('tod_imprests.receipt_voucher', compact('receipt'));
+    }
+
+    private function authorizeCentralTreasury(): void
+    {
+        $user = Auth::user();
+        if ($user && ($user->isRestrictedToInstitution() || !$user->isCentralTreasury())) {
+            abort(403, 'National TOD Imprests are exclusively managed by the Central Provincial Treasury.');
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 namespace App\Providers;
 
-// use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use App\Models\BudgetAllocation;
 use App\Models\SupplementaryAllocation;
@@ -33,5 +33,19 @@ class AuthServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerPolicies();
+
+        // Super Administrators implicitly have all system permissions and capabilities
+        Gate::before(function ($user, string $ability, array $arguments = []) {
+            if (!method_exists($user, 'isSuperAdmin') || !$user->isSuperAdmin()) {
+                return null;
+            }
+
+            // Preserve UserPolicy safeguards (prevent self-deletion / self-deactivation / deleting Super Admin)
+            if (in_array($ability, ['delete', 'toggleStatus'], true) && isset($arguments[0]) && $arguments[0] instanceof User) {
+                return null;
+            }
+
+            return true;
+        });
     }
 }

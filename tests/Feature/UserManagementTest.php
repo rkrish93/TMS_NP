@@ -51,13 +51,13 @@ class UserManagementTest extends TestCase
                 'is_active'     => true,
             ]);
         }
-        $this->superAdmin->syncRoles(['Super Administrator', 'Treasury Administrator']);
+        $this->superAdmin->syncRoles(['Super Admin']);
 
-        // 2. Treasury Administrator
+        // 2. Treasury Admin
         $this->treasuryAdmin = User::where('email', 'approver@npc.gov.lk')->first();
         if (!$this->treasuryAdmin) {
             $this->treasuryAdmin = User::create([
-                'name'          => 'Treasury Administrator',
+                'name'          => 'Treasury Admin',
                 'nic'           => '198233334444',
                 'email'         => 'approver@npc.gov.lk',
                 'mobile_number' => '+94 77 333 4444',
@@ -66,7 +66,7 @@ class UserManagementTest extends TestCase
                 'is_active'     => true,
             ]);
         }
-        $this->treasuryAdmin->syncRoles(['Treasury Administrator']);
+        $this->treasuryAdmin->syncRoles(['Treasury Admin']);
 
         // 3. Institution Admin (RDHS Jaffna)
         $this->instituteAdmin = User::where('email', 'rdhs.admin@npc.gov.lk')->first();
@@ -82,9 +82,9 @@ class UserManagementTest extends TestCase
                 'is_active'      => true,
             ]);
         }
-        $this->instituteAdmin->syncRoles(['Institution Administrator']);
+        $this->instituteAdmin->syncRoles(['Institution Admin']);
 
-        // 4. Institution Officer (RDHS Jaffna)
+        // 4. Institution User (RDHS Jaffna)
         $this->instituteOfficer = User::where('email', 'rdhs.jaffna@npc.gov.lk')->first();
         if (!$this->instituteOfficer) {
             $this->instituteOfficer = User::create([
@@ -98,13 +98,13 @@ class UserManagementTest extends TestCase
                 'is_active'      => true,
             ]);
         }
-        $this->instituteOfficer->syncRoles(['Institution Officer']);
+        $this->instituteOfficer->syncRoles(['Institution User']);
 
-        // 5. Auditor
+        // 5. Treasury User
         $this->auditor = User::firstOrCreate(
             ['email' => 'auditor@npc.gov.lk'],
             [
-                'name'          => 'Provincial Auditor',
+                'name'          => 'Treasury User Officer',
                 'nic'           => '197999990000',
                 'mobile_number' => '+94 77 999 0000',
                 'user_level'    => 'npc_treasury',
@@ -112,7 +112,7 @@ class UserManagementTest extends TestCase
                 'is_active'     => true,
             ]
         );
-        $this->auditor->syncRoles(['Auditor']);
+        $this->auditor->syncRoles(['Treasury User']);
     }
 
     protected function tearDown(): void
@@ -171,7 +171,7 @@ class UserManagementTest extends TestCase
             'mobile_number'         => '+94 77 ' . substr($uniqueNum, -7),
             'designation'           => 'Treasury Examiner',
             'user_level'            => 'npc_treasury',
-            'role'                  => 'Treasury Officer',
+            'role'                  => 'Treasury User',
             'password'              => 'SecretPass123',
             'password_confirmation' => 'SecretPass123',
             'is_active'             => '1',
@@ -183,7 +183,8 @@ class UserManagementTest extends TestCase
         $this->assertNotNull($user);
         $this->assertEquals('K. Treasury Examiner', $user->name);
         $this->assertEquals('npc_treasury', $user->user_level);
-        $this->assertTrue($user->hasRole('Treasury Officer'));
+        $this->assertEquals('Northern Provincial Council Treasury', $user->institution?->name);
+        $this->assertTrue($user->hasRole('Treasury User'));
         $this->assertTrue($user->is_active);
 
         // Check redirect to profile with success
@@ -208,7 +209,7 @@ class UserManagementTest extends TestCase
             'designation'           => 'Accounts Clerk',
             'user_level'            => 'provincial_institution',
             'institution_id'        => $this->doeInstitution->id,
-            'role'                  => 'Institution Officer',
+            'role'                  => 'Institution User',
             'password'              => 'SecretPass123',
             'password_confirmation' => 'SecretPass123',
             'is_active'             => '1',
@@ -220,7 +221,7 @@ class UserManagementTest extends TestCase
         $this->assertNotNull($user);
         $this->assertEquals($this->doeInstitution->id, $user->institution_id);
         $this->assertEquals('provincial_institution', $user->user_level);
-        $this->assertTrue($user->hasRole('Institution Officer'));
+        $this->assertTrue($user->hasRole('Institution User'));
     }
 
     public function test_validation_enforces_unique_nic_phone_and_email(): void
@@ -233,7 +234,7 @@ class UserManagementTest extends TestCase
             'email'                 => $existing->email,
             'mobile_number'         => $existing->mobile_number,
             'user_level'            => 'npc_treasury',
-            'role'                  => 'Treasury Officer',
+            'role'                  => 'Treasury User',
             'password'              => 'SecretPass123',
             'password_confirmation' => 'SecretPass123',
         ];
@@ -251,7 +252,7 @@ class UserManagementTest extends TestCase
             'mobile_number'         => '+94 77 987 6543',
             'user_level'            => 'provincial_institution',
             'institution_id'        => '', // missing
-            'role'                  => 'Institution Officer',
+            'role'                  => 'Institution User',
             'password'              => 'SecretPass123',
             'password_confirmation' => 'SecretPass123',
         ];
@@ -269,7 +270,7 @@ class UserManagementTest extends TestCase
             'email'                 => 'unauth1.' . time() . '@npc.gov.lk',
             'mobile_number'         => '+94 77 222 3344',
             'user_level'            => 'npc_treasury',
-            'role'                  => 'Treasury Administrator',
+            'role'                  => 'Treasury Admin',
             'password'              => 'SecretPass123',
             'password_confirmation' => 'SecretPass123',
         ];
@@ -277,36 +278,69 @@ class UserManagementTest extends TestCase
         $res1 = $this->actingAs($this->instituteAdmin)->post(route('users.store'), $payload1);
         $res1->assertSessionHasErrors(['role', 'user_level']);
 
-        // 2. Can assign user to any registered institution from institution management
-        $payload2 = [
-            'name'                  => 'Other Inst User',
+        // 2. Cannot assign user to other institutions (strict institutional isolation)
+        $payloadCrossInst = [
+            'name'                  => 'Cross Inst User',
             'nic'                   => '199412345678',
-            'email'                 => 'otherinst.' . time() . '@npc.gov.lk',
+            'email'                 => 'crossinst.' . time() . '@npc.gov.lk',
             'mobile_number'         => '+94 77 444 5566',
             'user_level'            => 'provincial_institution',
             'institution_id'        => $this->doeInstitution->id,
-            'role'                  => 'Institution Officer',
+            'role'                  => 'Institution User',
             'password'              => 'SecretPass123',
             'password_confirmation' => 'SecretPass123',
             'is_active'             => '1',
         ];
+        $resCross = $this->actingAs($this->instituteAdmin)->post(route('users.store'), $payloadCrossInst);
+        $resCross->assertSessionHasErrors(['institution_id']);
 
-        $res2 = $this->actingAs($this->instituteAdmin)->post(route('users.store'), $payload2);
-        $createdUser = User::where('email', $payload2['email'])->first();
+        // 3. Can assign user to their own institution
+        $payloadOwnInst = [
+            'name'                  => 'Own Inst User',
+            'nic'                   => '199412345679',
+            'email'                 => 'owninst.' . time() . '@npc.gov.lk',
+            'mobile_number'         => '+94 77 444 5567',
+            'user_level'            => 'provincial_institution',
+            'institution_id'        => $this->rdhsInstitution->id,
+            'role'                  => 'Institution User',
+            'password'              => 'SecretPass123',
+            'password_confirmation' => 'SecretPass123',
+            'is_active'             => '1',
+        ];
+        $resOwn = $this->actingAs($this->instituteAdmin)->post(route('users.store'), $payloadOwnInst);
+        $createdUser = User::where('email', $payloadOwnInst['email'])->first();
         $this->assertNotNull($createdUser);
-        $this->assertEquals($this->doeInstitution->id, $createdUser->institution_id);
+        $this->assertEquals($this->rdhsInstitution->id, $createdUser->institution_id);
+
+        // 4. Central Treasury Admin can assign to any institution
+        $payloadTreasury = [
+            'name'                  => 'Treasury Created DOE User',
+            'nic'                   => '199412345680',
+            'email'                 => 'treasurydoe.' . time() . '@npc.gov.lk',
+            'mobile_number'         => '+94 77 444 5568',
+            'user_level'            => 'provincial_institution',
+            'institution_id'        => $this->doeInstitution->id,
+            'role'                  => 'Institution User',
+            'password'              => 'SecretPass123',
+            'password_confirmation' => 'SecretPass123',
+            'is_active'             => '1',
+        ];
+        $resTreasury = $this->actingAs($this->superAdmin)->post(route('users.store'), $payloadTreasury);
+        $treasuryCreatedUser = User::where('email', $payloadTreasury['email'])->first();
+        $this->assertNotNull($treasuryCreatedUser);
+        $this->assertEquals($this->doeInstitution->id, $treasuryCreatedUser->institution_id);
     }
 
     public function test_user_cannot_self_escalate_privileges(): void
     {
-        // Institution Admin tries to edit own profile and change role to Super Administrator
+        // Institution Admin tries to edit own profile and change role to Super Admin
         $payload = [
             'name'          => $this->instituteAdmin->name,
             'nic'           => $this->instituteAdmin->nic,
             'email'         => $this->instituteAdmin->email,
             'mobile_number' => $this->instituteAdmin->mobile_number,
             'user_level'    => 'npc_treasury',
-            'role'          => 'Super Administrator', // Attempted escalation!
+            'role'          => 'Super Admin', // Attempted escalation!
         ];
 
         $response = $this->actingAs($this->instituteAdmin)->put(route('users.update', $this->instituteAdmin), $payload);
@@ -315,11 +349,11 @@ class UserManagementTest extends TestCase
 
     public function test_non_admin_cannot_create_or_delete_users(): void
     {
-        // Institution Officer cannot create users
+        // Institution User cannot create users
         $createRes = $this->actingAs($this->instituteOfficer)->get(route('users.create'));
         $createRes->assertStatus(403);
 
-        // Institution Officer cannot delete users
+        // Institution User cannot delete users
         $delRes = $this->actingAs($this->instituteOfficer)->delete(route('users.destroy', $this->instituteAdmin));
         $delRes->assertStatus(403);
     }
@@ -336,7 +370,7 @@ class UserManagementTest extends TestCase
             'password'       => Hash::make('password123'),
             'is_active'      => true,
         ]);
-        $targetUser->syncRoles(['Institution Officer']);
+        $targetUser->syncRoles(['Institution User']);
 
         $updatePayload = [
             'name'          => 'RDHS Senior Finance Officer',
@@ -346,7 +380,7 @@ class UserManagementTest extends TestCase
             'designation'   => 'Senior Finance Officer',
             'user_level'    => 'provincial_institution',
             'institution_id'=> $this->rdhsInstitution->id,
-            'role'          => 'Report Viewer', // Role changed
+            'role'          => 'Institution Admin', // Role changed
             'is_active'     => '1',
         ];
 
@@ -355,7 +389,7 @@ class UserManagementTest extends TestCase
 
         $targetUser->refresh();
         $this->assertEquals('RDHS Senior Finance Officer', $targetUser->name);
-        $this->assertTrue($targetUser->hasRole('Report Viewer'));
+        $this->assertTrue($targetUser->hasRole('Institution Admin'));
 
         // Verify Audit Log records role change
         $this->assertDatabaseHas('audit_logs', [
@@ -377,7 +411,7 @@ class UserManagementTest extends TestCase
             'password'       => Hash::make('password123'),
             'is_active'      => true,
         ]);
-        $targetUser->syncRoles(['Institution Officer']);
+        $targetUser->syncRoles(['Institution User']);
 
         $initialStatus = $targetUser->is_active;
 
@@ -407,7 +441,7 @@ class UserManagementTest extends TestCase
             'password'       => Hash::make('password123'),
             'is_active'      => true,
         ]);
-        $targetUser->syncRoles(['Institution Officer']);
+        $targetUser->syncRoles(['Institution User']);
 
         $newPassword = 'BrandNewPassword99!';
         $response = $this->actingAs($this->superAdmin)->post(route('users.reset-password', $targetUser), [
@@ -441,7 +475,7 @@ class UserManagementTest extends TestCase
             'password'       => Hash::make('password123'),
             'is_active'      => true,
         ]);
-        $finUser->syncRoles(['Institution Officer']);
+        $finUser->syncRoles(['Institution User']);
 
         $fy = FinancialYear::first() ?? FinancialYear::create(['year' => 2026, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'is_active' => true]);
         $vote = Vote::first();
@@ -495,7 +529,7 @@ class UserManagementTest extends TestCase
             'password'      => Hash::make('password123'),
             'is_active'     => true,
         ]);
-        $tempUser->syncRoles(['Report Viewer']);
+        $tempUser->syncRoles(['Treasury User']);
 
         $this->assertFalse($tempUser->hasFinancialHistory());
 
@@ -509,22 +543,23 @@ class UserManagementTest extends TestCase
     public function test_roles_filtered_by_user_level(): void
     {
         $treasuryRoles = User::rolesForUserLevel('npc_treasury');
-        $this->assertEquals(['Treasury Administrator', 'Treasury Officer'], $treasuryRoles);
+        $this->assertEquals(['Treasury Admin', 'Treasury User'], $treasuryRoles);
 
         $institutionRoles = User::rolesForUserLevel('provincial_institution');
-        $this->assertEquals(['Institution Administrator', 'Institution Officer'], $institutionRoles);
+        $this->assertEquals(['Institution Admin', 'Institution User'], $institutionRoles);
 
         // Verify create view delivers these roles and all registered institutions to the view
         $response = $this->actingAs($this->superAdmin)->get(route('users.create'));
         $response->assertStatus(200);
-        $response->assertViewHas('treasuryRoles', ['Treasury Administrator', 'Treasury Officer']);
-        $response->assertViewHas('institutionRoles', ['Institution Administrator', 'Institution Officer']);
+        $response->assertViewHas('treasuryRoles', ['Treasury Admin', 'Treasury User']);
+        $response->assertViewHas('institutionRoles', ['Institution Admin', 'Institution User']);
         $this->assertEquals(Institution::count(), $response->viewData('institutions')->count());
 
-        // Verify institute admin also receives all registered institutions in the dropdown
+        // Verify institute admin only receives their assigned institution in the dropdown under strict institutional isolation
         $instAdminResponse = $this->actingAs($this->instituteAdmin)->get(route('users.create'));
         $instAdminResponse->assertStatus(200);
-        $this->assertEquals(Institution::count(), $instAdminResponse->viewData('institutions')->count());
+        $this->assertEquals(1, $instAdminResponse->viewData('institutions')->count());
+        $this->assertEquals($this->rdhsInstitution->id, $instAdminResponse->viewData('institutions')->first()->id);
     }
 
     public function test_roles_and_permissions_sidebar_and_access_restricted_to_super_admin(): void
@@ -547,14 +582,15 @@ class UserManagementTest extends TestCase
         $superDashboard->assertStatus(200);
         $superDashboard->assertSee('Roles & Permissions');
 
-        // 5. Super Admin accesses roles-permissions page -> 200 OK with matrix and all standard roles
+        // 5. Super Admin accesses roles-permissions page -> 200 OK with matrix and all 5 standard roles
         $superResponse = $this->actingAs($this->superAdmin)->get(route('roles-permissions.index'));
         $superResponse->assertStatus(200);
         $superResponse->assertSee('Statutory Roles & Permissions Matrix');
-        $superResponse->assertSee('Super Administrator');
-        $superResponse->assertSee('Treasury Administrator');
-        $superResponse->assertSee('Institution Administrator');
-        $superResponse->assertSee('Auditor');
+        $superResponse->assertSee('Super Admin');
+        $superResponse->assertSee('Treasury Admin');
+        $superResponse->assertSee('Treasury User');
+        $superResponse->assertSee('Institution Admin');
+        $superResponse->assertSee('Institution User');
     }
 
     public function test_logout_buttons_rendered_and_logout_endpoints_work(): void
@@ -576,5 +612,53 @@ class UserManagementTest extends TestCase
         $getLogout = $this->get(route('logout'));
         $getLogout->assertRedirect(route('login'));
         $this->assertGuest();
+    }
+
+    public function test_designations_dropdown_options_and_creation(): void
+    {
+        $expectedDesignations = [
+            'Chief Accountant',
+            'Accountant',
+            'Financial Assistant',
+            'Development Officer',
+            'Management Service Officer',
+        ];
+
+        // 1. Model helper returns official designations
+        $this->assertEquals($expectedDesignations, User::designations());
+
+        // 2. Create and edit views render designation dropdown
+        $createView = $this->actingAs($this->superAdmin)->get(route('users.create'));
+        $createView->assertStatus(200);
+        $createView->assertViewHas('designations', $expectedDesignations);
+        foreach ($expectedDesignations as $desig) {
+            $createView->assertSee($desig);
+        }
+
+        // 3. Can register user with selected designation
+        $uNum = time() . rand(10, 99);
+        $payload = [
+            'name'                  => 'K. Perera Accountant',
+            'nic'                   => '1987' . substr($uNum, -8),
+            'email'                 => 'perera.' . $uNum . '@npc.gov.lk',
+            'mobile_number'         => '+94 77 ' . substr($uNum, -7),
+            'designation'           => 'Chief Accountant',
+            'user_level'            => 'npc_treasury',
+            'role'                  => 'Treasury User',
+            'password'              => 'SecretPass123',
+            'password_confirmation' => 'SecretPass123',
+            'is_active'             => '1',
+        ];
+
+        $response = $this->actingAs($this->superAdmin)->post(route('users.store'), $payload);
+        $user = User::where('email', $payload['email'])->first();
+        $this->assertNotNull($user);
+        $this->assertEquals('Chief Accountant', $user->designation);
+
+        // 4. Edit view displays user's designation selected in dropdown
+        $editView = $this->actingAs($this->superAdmin)->get(route('users.edit', $user));
+        $editView->assertStatus(200);
+        $editView->assertViewHas('designations', $expectedDesignations);
+        $editView->assertSee('value="Chief Accountant"', false);
     }
 }

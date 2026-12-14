@@ -16,7 +16,7 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a href="{{ route('tod-imprests.index') }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-left me-1"></i> Back to TOD Requisitions
+                <i class="bi bi-arrow-left me-1"></i> Back to Received Imprest from TOD
             </a>
             <a href="{{ route('tod-imprest-types.create', ['parent_id' => '']) }}" class="btn btn-outline-primary btn-sm">
                 <i class="bi bi-folder-plus me-1"></i> New Main Type
@@ -75,7 +75,7 @@
                     </div>
                 </div>
                 <div class="mt-2 pt-2 border-top text-muted" style="font-size: 0.75rem;">
-                    Enabled for TOD requisition workflow
+                    Enabled for Received Imprest from TOD
                 </div>
             </div>
         </div>
@@ -202,10 +202,10 @@
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    @php $reqCount = $subType->sub_type_imprest_requests_count ?? $subType->imprestRequests()->count(); @endphp
-                                    @if($reqCount > 0)
+                                    @php $recCount = $subType->sub_type_imprest_receipt_items_count ?? $subType->subTypeImprestReceiptItems()->count(); @endphp
+                                    @if($recCount > 0)
                                         <span class="badge bg-primary-subtle text-primary">
-                                            {{ $reqCount }} Linked
+                                            {{ $recCount }} Linked
                                         </span>
                                     @else
                                         <span class="text-muted" style="font-size: 0.75rem;">0</span>

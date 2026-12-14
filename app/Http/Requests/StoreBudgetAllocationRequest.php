@@ -16,7 +16,7 @@ class StoreBudgetAllocationRequest extends FormRequest
         return [
             'financial_year_id'   => 'required|exists:financial_years,id',
             'vote_id'             => 'required|exists:votes,id',
-            'financial_head_id'   => 'required|exists:financial_heads,id',
+            'financial_head_id'   => 'required|exists:object_code,id',
             'grant_type'          => 'nullable|string|max:50',
             'amount'              => 'required|numeric|min:0',
             'reference_no'        => 'required|string|unique:budget_allocations,reference_no',

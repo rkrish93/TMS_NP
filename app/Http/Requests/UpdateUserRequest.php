@@ -109,10 +109,19 @@ class UpdateUserRequest extends FormRequest
                 }
             }
 
-            // 3. Institution Admin scope restriction
-            if ($actor->isInstituteAdmin() && !$actor->isTreasuryAdmin()) {
+            // 3. Strict Institutional Isolation: non-treasury users can only manage their assigned institution
+            if ($actor->isRestrictedToInstitution()) {
                 if ($this->input('user_level') !== 'provincial_institution') {
-                    $validator->errors()->add('user_level', 'Institution Administrators can only manage Provincial Institution users.');
+                    $validator->errors()->add('user_level', 'Institution administrators can only manage Provincial Institution users.');
+                }
+
+                if ((int)$targetUser->institution_id !== (int)$actor->institution_id) {
+                    $validator->errors()->add('institution_id', 'A user from one institution must never edit another institution\'s records.');
+                }
+
+                $reqInst = (int) $this->input('institution_id');
+                if ($reqInst !== (int) $actor->institution_id) {
+                    $validator->errors()->add('institution_id', 'You may only assign users belonging to your assigned institution.');
                 }
             }
         });

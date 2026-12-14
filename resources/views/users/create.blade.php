@@ -115,12 +115,16 @@
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-briefcase"></i></span>
-                                <input type="text"
-                                       class="form-control @error('designation') is-invalid @enderror"
-                                       id="designation"
-                                       name="designation"
-                                       value="{{ old('designation') }}"
-                                       placeholder="e.g. Senior Accountant, Subject Officer">
+                                <select class="form-select @error('designation') is-invalid @enderror"
+                                        id="designation"
+                                        name="designation">
+                                    <option value="">-- Select Designation (Optional) --</option>
+                                    @foreach($designations ?? \App\Models\User::designations() as $desig)
+                                        <option value="{{ $desig }}" {{ old('designation') === $desig ? 'selected' : '' }}>
+                                            {{ $desig }}
+                                        </option>
+                                    @endforeach
+                                </select>
                                 @error('designation')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
@@ -130,7 +134,7 @@
                         <!-- Official Email -->
                         <div class="col-md-6">
                             <label for="email" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                Official Email Address <span class="text-danger">*</span>
+                                Email Address <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-envelope-at"></i></span>
@@ -284,9 +288,19 @@
 
                         <!-- NPC Treasury Auto-Assignment Notice (Requirement 3) -->
                         <div class="col-12" id="treasuryNoticeBox">
-                            <div class="alert alert-info py-2 px-3 border-info-subtle mb-0" style="font-size: 0.8rem;">
+                            <label class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                Assigned Institution <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.68rem;">Auto-Assigned</span>
+                            </label>
+                            <div class="input-group mb-2">
+                                <span class="input-group-text bg-primary-subtle text-primary border-primary-subtle"><i class="bi bi-bank2"></i></span>
+                                <input type="text"
+                                       class="form-control bg-light fw-semibold text-dark border-primary-subtle"
+                                       value="{{ ($treasuryInstitution->head_no ?? '315') ? 'Head ' . ($treasuryInstitution->head_no ?? '315') . ' - ' : '' }}{{ $treasuryInstitution->name ?? 'Northern Provincial Council Treasury' }}"
+                                       readonly>
+                            </div>
+                            <div class="alert alert-info py-2 px-3 border-info-subtle mb-0" style="font-size: 0.78rem;">
                                 <i class="bi bi-info-circle-fill me-1 text-primary"></i>
-                                <strong>Assigned to NPC Treasury:</strong> User will be allocated to central Northern Provincial Treasury administration.
+                                <strong>Auto-Assigned:</strong> Selecting <strong>NPC Treasury</strong> automatically assigns this user to <strong>{{ $treasuryInstitution->name ?? 'Northern Provincial Council Treasury' }}</strong>.
                             </div>
                         </div>
 
@@ -378,6 +392,8 @@
 
 <!-- Dynamic Field Toggle Script (Requirement 3) -->
 <script>
+    const isSuperAdmin = @json(Auth::user()->isSuperAdmin());
+    const assignableRoles = @json($assignableRoles);
     const treasuryRoles = @json($treasuryRoles);
     const institutionRoles = @json($institutionRoles);
     let selectedRole = "{{ old('role', '') }}";
@@ -395,7 +411,20 @@
         if (!roleSelect) return;
 
         const currentVal = roleSelect.value || selectedRole;
-        const targetRoles = isTreasury ? treasuryRoles : institutionRoles;
+        let targetRoles;
+
+        if (isSuperAdmin) {
+            const instOnly = ['Institution Administrator', 'Institution Officer', 'Institution Admin', 'Institution User'];
+            if (isTreasury) {
+                targetRoles = assignableRoles.filter(r => !instOnly.includes(r));
+            } else {
+                const treasuryOnly = ['Super Admin', 'Super Administrator', 'Treasury Admin', 'Treasury Administrator', 'Treasury User', 'Treasury Officer', 'Treasury Finance Officer', 'Provincial Treasury Admin', 'Budget Officer', 'Approver'];
+                targetRoles = assignableRoles.filter(r => !treasuryOnly.includes(r));
+            }
+        } else {
+            const baseRoles = isTreasury ? treasuryRoles : institutionRoles;
+            targetRoles = baseRoles.filter(r => assignableRoles.includes(r));
+        }
 
         // Rebuild options with filtered roles
         roleSelect.innerHTML = '<option value="">-- Select Authorized Role --</option>';

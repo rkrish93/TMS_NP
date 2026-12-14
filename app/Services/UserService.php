@@ -18,12 +18,10 @@ class UserService
     {
         $query = User::with(['institution', 'roles']);
 
-        // Requirement 7: Apply institution-level data access restrictions.
-        // Institution users must not access other institutions' records.
-        if ($actor && ($actor->isInstituteAdmin() || $actor->isInstituteUser()) && !$actor->isTreasuryAdmin()) {
-            if ($actor->institution_id) {
-                $query->where('institution_id', $actor->institution_id);
-            }
+        // Requirement 7: Apply strict institution-level data access restrictions.
+        // A user from one institution must never view another institution's records.
+        if ($actor && $actor->isRestrictedToInstitution()) {
+            $query->where('institution_id', $actor->institution_id);
         } elseif (!empty($filters['institution_id'])) {
             $query->where('institution_id', $filters['institution_id']);
         }
@@ -71,9 +69,14 @@ class UserService
     {
         return DB::transaction(function () use ($data, $actor) {
             $userLevel = $data['user_level'] ?? 'npc_treasury';
-            $institutionId = $userLevel === 'npc_treasury'
-                ? self::resolveTreasuryInstitutionId()
-                : ($data['institution_id'] ?? null);
+            if ($actor->isRestrictedToInstitution()) {
+                $userLevel = 'provincial_institution';
+                $institutionId = $actor->institution_id;
+            } else {
+                $institutionId = $userLevel === 'npc_treasury'
+                    ? self::resolveTreasuryInstitutionId()
+                    : ($data['institution_id'] ?? null);
+            }
 
             $user = User::create([
                 'name'           => trim($data['name']),
@@ -118,9 +121,17 @@ class UserService
             ]);
 
             $userLevel = $data['user_level'] ?? $user->user_level;
-            $institutionId = $userLevel === 'npc_treasury'
-                ? self::resolveTreasuryInstitutionId()
-                : ($data['institution_id'] ?? $user->institution_id);
+            if ($actor->isRestrictedToInstitution()) {
+                if ((int)$user->institution_id !== (int)$actor->institution_id) {
+                    abort(403, 'A user from one institution must never edit another institution\'s records.');
+                }
+                $userLevel = 'provincial_institution';
+                $institutionId = $actor->institution_id;
+            } else {
+                $institutionId = $userLevel === 'npc_treasury'
+                    ? self::resolveTreasuryInstitutionId()
+                    : ($data['institution_id'] ?? $user->institution_id);
+            }
 
             $updateData = [
                 'name'           => trim($data['name']),
@@ -176,6 +187,10 @@ class UserService
      */
     public function toggleStatus(User $user, User $actor): bool
     {
+        if ($actor->isRestrictedToInstitution() && (int)$user->institution_id !== (int)$actor->institution_id) {
+            abort(403, 'A user from one institution must never modify another institution\'s records.');
+        }
+
         return DB::transaction(function () use ($user, $actor) {
             $newStatus = !$user->is_active;
             $user->update(['is_active' => $newStatus]);
@@ -199,6 +214,10 @@ class UserService
      */
     public function resetPassword(User $user, string $newPassword, User $actor): void
     {
+        if ($actor->isRestrictedToInstitution() && (int)$user->institution_id !== (int)$actor->institution_id) {
+            abort(403, 'A user from one institution must never modify another institution\'s records.');
+        }
+
         DB::transaction(function () use ($user, $newPassword, $actor) {
             $user->update([
                 'password' => Hash::make($newPassword),
@@ -221,6 +240,10 @@ class UserService
      */
     public function deleteUser(User $user, User $actor): array
     {
+        if ($actor->isRestrictedToInstitution() && (int)$user->institution_id !== (int)$actor->institution_id) {
+            abort(403, 'A user from one institution must never delete another institution\'s records.');
+        }
+
         return DB::transaction(function () use ($user, $actor) {
             if ($user->hasFinancialHistory()) {
                 // Cannot delete user who has financial transaction history -> Deactivate instead
@@ -268,16 +291,31 @@ class UserService
     }
 
     /**
-     * Resolves the primary NPC Treasury institution record.
+     * Resolves (or ensures) the official Northern Provincial Council Treasury institution record.
+     */
+    public static function resolveTreasuryInstitution(): Institution
+    {
+        $treasury = Institution::where('name', 'Northern Provincial Council Treasury')->first()
+            ?? Institution::where('head_no', '315')->first()
+            ?? Institution::where('name', 'like', '%Treasury%')->first();
+
+        if (!$treasury) {
+            $treasury = Institution::create([
+                'name'             => 'Northern Provincial Council Treasury',
+                'head_no'          => '315',
+                'institution_type' => 'cs_cluster',
+                'is_active'        => true,
+            ]);
+        }
+
+        return $treasury;
+    }
+
+    /**
+     * Resolves the primary NPC Treasury institution ID.
      */
     public static function resolveTreasuryInstitutionId(): ?int
     {
-        $treasury = Institution::where('name', 'like', '%Treasury%')
-            ->orWhere('head_no', '315')
-            ->orWhere('head_no', '421')
-            ->orWhere('head_no', '420')
-            ->first();
-
-        return $treasury ? $treasury->id : null;
+        return self::resolveTreasuryInstitution()->id;
     }
 }

@@ -89,23 +89,21 @@
 
                         <!-- Financial Head No -->
                         <div class="col-md-6">
-                            <label for="head_no" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                            <label for="vote_code" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
                                 Financial Head No <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted"><i class="bi bi-hash"></i></span>
                                 <input type="text"
-                                       class="form-control text-uppercase @error('head_no') is-invalid @elseif($errors->has('vote_code')) is-invalid @enderror"
-                                       id="head_no"
-                                       name="head_no"
-                                       value="{{ old('head_no', old('vote_code', old('finance_code'))) }}"
+                                       class="form-control text-uppercase @error('vote_code') is-invalid @enderror"
+                                       id="vote_code"
+                                       name="vote_code"
+                                       value="{{ old('vote_code', old('finance_code')) }}"
                                        placeholder="e.g. 400, 401, 410, 470, 480"
                                        style="letter-spacing: 0.5px;"
                                        required>
-                                @error('head_no')
+                                @error('vote_code')
                                     <div class="invalid-feedback">{{ $message }}</div>
-                                @elseif($errors->has('vote_code'))
-                                    <div class="invalid-feedback">{{ $errors->first('vote_code') }}</div>
                                 @enderror
                             </div>
                             <small class="text-muted" style="font-size: 0.75rem;">Official Provincial Budget Financial Head No (e.g. 400, 410, 480). Finance / Treasury Code.</small>
@@ -129,26 +127,6 @@
                                 @enderror
                             </div>
                             <small class="text-muted" style="font-size: 0.75rem;">Classification: Provincial Ministry, Provincial Department, CS Cluster, or Governor cluster.</small>
-                        </div>
-
-                        <!-- Head of Department (HOD) Designation -->
-                        <div class="col-md-6">
-                            <label for="hod_designation" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                HOD Designation <span class="text-muted fw-normal">(Optional)</span>
-                            </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-light text-muted"><i class="bi bi-person-badge"></i></span>
-                                <input type="text"
-                                       class="form-control @error('hod_designation') is-invalid @enderror"
-                                       id="hod_designation"
-                                       name="hod_designation"
-                                       value="{{ old('hod_designation') }}"
-                                       placeholder="e.g. Secretary, Provincial Director, Commissioner">
-                                @error('hod_designation')
-                                    <div class="invalid-feedback">{{ $message }}</div>
-                                @enderror
-                            </div>
-                            <small class="text-muted" style="font-size: 0.75rem;">Designation of institution head (e.g. Secretary, Director, Commissioner).</small>
                         </div>
 
                         <!-- Postal Address -->
@@ -303,7 +281,7 @@
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div>
-                            <small class="text-muted" style="font-size: 0.75rem;">Branch where account is held.</small>
+                            <small class="text-muted" style="font-size: 0.75rem;">Bank branch name or city.</small>
                         </div>
 
                         <!-- Bank Account Name / Account Holder Name -->

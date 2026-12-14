@@ -16,7 +16,7 @@ class StoreSupplementaryAllocationRequest extends FormRequest
         return [
             'financial_year_id' => 'required|exists:financial_years,id',
             'vote_id'           => 'required|exists:votes,id',
-            'financial_head_id' => 'required|exists:financial_heads,id',
+            'financial_head_id' => 'required|exists:object_code,id',
             'source'            => 'required|in:treasury,ministry',
             'ministry_id'       => 'nullable|exists:ministries,id',
             'amount'            => 'required|numeric|min:0',

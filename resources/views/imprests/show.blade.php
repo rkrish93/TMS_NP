@@ -166,24 +166,38 @@
                                     <span class="font-monospace text-primary ms-1">({{ $imprest->institution->account_number ?: 'Pending Bank Details' }})</span>
                                 </td>
                             </tr>
-                            <tr>
-                                <td class="text-muted fw-semibold">Budget Vote:</td>
-                                <td>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1">
-                                        Vote {{ $imprest->vote->number }}
-                                    </span>
-                                    <span class="text-muted ms-1" style="font-size: 0.8rem;">{{ $imprest->vote->description }}</span>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td class="text-muted fw-semibold">Financial Head:</td>
-                                <td>
-                                    <span class="badge bg-light text-dark border font-monospace px-2 py-1">
-                                        Head {{ $imprest->financialHead->code }}
-                                    </span>
-                                    <span class="text-muted ms-1" style="font-size: 0.8rem;">{{ $imprest->financialHead->description }}</span>
-                                </td>
-                            </tr>
+                            @if($imprest->request_type)
+                                <tr>
+                                    <td class="text-muted fw-semibold">Imprest Request Type:</td>
+                                    <td>
+                                        <span class="badge {{ $imprest->request_type_badge_class }} px-2 py-1">
+                                            {{ $imprest->request_type_label }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            @endif
+                            @if($imprest->vote)
+                                <tr>
+                                    <td class="text-muted fw-semibold">Budget Vote:</td>
+                                    <td>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1">
+                                            Vote {{ $imprest->vote->number }}
+                                        </span>
+                                        <span class="text-muted ms-1" style="font-size: 0.8rem;">{{ $imprest->vote->description }}</span>
+                                    </td>
+                                </tr>
+                            @endif
+                            @if($imprest->financialHead)
+                                <tr>
+                                    <td class="text-muted fw-semibold">Financial Head:</td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border font-monospace px-2 py-1">
+                                            Head {{ $imprest->financialHead->code }}
+                                        </span>
+                                        <span class="text-muted ms-1" style="font-size: 0.8rem;">{{ $imprest->financialHead->description }}</span>
+                                    </td>
+                                </tr>
+                            @endif
                             <tr>
                                 <td class="text-muted fw-semibold">Period / Month:</td>
                                 <td class="fw-semibold text-dark">
@@ -214,6 +228,67 @@
                 </div>
             </div>
 
+            @if($imprest->items->isNotEmpty())
+                <!-- Card 1B: Itemized Requested Imprest Breakdown -->
+                <div class="gov-card p-4 mb-4">
+                    <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="rounded-circle bg-info-subtle text-info d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                                <i class="bi bi-list-check fs-5"></i>
+                            </div>
+                            <div>
+                                <h6 class="fw-bold text-dark mb-0">Requested Imprest Items ({{ $imprest->request_type_label }})</h6>
+                                <small class="text-muted">Itemized breakdown submitted for certification</small>
+                            </div>
+                        </div>
+                        <span class="badge bg-light text-dark border font-monospace">{{ $imprest->items->count() }} {{ \Illuminate\Support\Str::plural('Item', $imprest->items->count()) }}</span>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm gov-table mb-0 align-middle" style="font-size: 0.84rem;">
+                            <thead>
+                                <tr>
+                                    <th style="width: 35px;">#</th>
+                                    <th>Imprest Item</th>
+                                    <th class="text-end">Available Balance</th>
+                                    <th class="text-end">Requested Amount</th>
+                                    <th>Remarks</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($imprest->items as $idx => $item)
+                                    <tr>
+                                        <td class="text-muted fw-semibold">{{ $idx + 1 }}</td>
+                                        <td>
+                                            <div class="fw-semibold text-dark">{{ $item->item_name }}</div>
+                                            @if($item->object_code)
+                                                <span class="badge bg-primary-subtle text-primary border font-monospace" style="font-size: 0.68rem;">Object {{ $item->object_code }}</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-end font-monospace text-primary">
+                                            LKR {{ number_format($item->available_balance, 2) }}
+                                        </td>
+                                        <td class="text-end font-monospace fw-bold text-success">
+                                            LKR {{ number_format($item->requested_amount, 2) }}
+                                        </td>
+                                        <td class="text-muted small">{{ $item->remarks ?: '-' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                            <tfoot class="table-light border-top">
+                                <tr>
+                                    <td colspan="3" class="text-end fw-bold text-dark">Total Requested:</td>
+                                    <td class="text-end font-monospace fw-bold text-success fs-6">
+                                        LKR {{ number_format($imprest->requested_amount, 2) }}
+                                    </td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            @endif
+
             <!-- Card 2: Treasury Fund Availability Audit -->
             <div class="gov-card p-4 mb-4">
                 <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
@@ -223,7 +298,13 @@
                         </div>
                         <div>
                             <h6 class="fw-bold text-dark mb-0">Treasury Fund Availability Audit</h6>
-                            <small class="text-muted">Ledger balance computation for Vote {{ $imprest->vote->number }} / Head {{ $imprest->financialHead->code }}</small>
+                            <small class="text-muted">
+                                @if($imprest->vote && $imprest->financialHead)
+                                    Ledger balance computation for Vote {{ $imprest->vote->number }} / Head {{ $imprest->financialHead->code }}
+                                @else
+                                    Ledger balance computation for {{ $imprest->request_type_label }} Imprest Request
+                                @endif
+                            </small>
                         </div>
                     </div>
                     @if($evaluation['is_sufficient'])
@@ -415,7 +496,7 @@
                                           rows="3" 
                                           class="form-control" 
                                           placeholder="State findings on allocation availability, past imprest settlement status, and justification..." 
-                                          required>{{ old('verifier_remarks', $evaluation['is_sufficient'] ? 'Allocation verified against Treasury ledger under Vote ' . $imprest->vote->number . '. Adequate uncommitted balance available. Recommended in full for Treasury Admin issue.' : 'Warning: Requested amount exceeds available balance. Recommend partial disbursement.') }}</textarea>
+                                          required>{{ old('verifier_remarks', $evaluation['is_sufficient'] ? 'Allocation verified against Treasury ledger' . ($imprest->vote ? ' under Vote ' . $imprest->vote->number : '') . '. Adequate uncommitted balance available. Recommended in full for Treasury Admin issue.' : 'Warning: Requested amount exceeds available balance. Recommend partial disbursement.') }}</textarea>
                             </div>
 
                             <div class="d-flex gap-2">

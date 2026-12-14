@@ -21,6 +21,31 @@ class FinancialBalanceService
     {
         $query = BudgetAllocation::where('status', 'approved');
         $query = $this->applyStandardFilters($query, $filters);
+        $query = $this->applyInstitutionVoteFilter($query, $filters);
+        return (float) $query->sum('amount');
+    }
+
+    /**
+     * Calculate Total Approved Recurrent Budget Allocation.
+     */
+    public function totalRecurrentAllocation(array $filters = []): float
+    {
+        $query = BudgetAllocation::where('status', 'approved')
+            ->where('grant_type', 'recurrent');
+        $query = $this->applyStandardFilters($query, $filters);
+        $query = $this->applyInstitutionVoteFilter($query, $filters);
+        return (float) $query->sum('amount');
+    }
+
+    /**
+     * Calculate Total Approved Capital Budget Allocation.
+     */
+    public function totalCapitalAllocation(array $filters = []): float
+    {
+        $query = BudgetAllocation::where('status', 'approved')
+            ->where('grant_type', 'capital');
+        $query = $this->applyStandardFilters($query, $filters);
+        $query = $this->applyInstitutionVoteFilter($query, $filters);
         return (float) $query->sum('amount');
     }
 
@@ -31,6 +56,7 @@ class FinancialBalanceService
     {
         $query = SupplementaryAllocation::where('status', 'approved');
         $query = $this->applyStandardFilters($query, $filters);
+        $query = $this->applyInstitutionVoteFilter($query, $filters);
 
         if (!empty($filters['source'])) {
             $query->where('source', $filters['source']);
@@ -276,6 +302,23 @@ class FinancialBalanceService
         }
         if (!empty($filters['financial_head_id'])) {
             $query->where('financial_head_id', $filters['financial_head_id']);
+        }
+        return $query;
+    }
+
+    /**
+     * Scope allocation query to votes belonging to a specific institution when institution_id filter is provided.
+     */
+    protected function applyInstitutionVoteFilter(Builder $query, array $filters): Builder
+    {
+        if (!empty($filters['institution_id'])) {
+            $instId = (int) $filters['institution_id'];
+            $query->whereHas('vote', function ($vq) use ($instId) {
+                $vq->where('institution_id', $instId)
+                   ->orWhereHas('institutions', function ($iq) use ($instId) {
+                       $iq->where('institutions.id', $instId);
+                   });
+            });
         }
         return $query;
     }

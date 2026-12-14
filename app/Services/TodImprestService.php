@@ -3,148 +3,67 @@
 namespace App\Services;
 
 use App\Models\FinancialYear;
-use App\Models\Vote;
-use App\Models\FinancialHead;
-use App\Models\ImprestRequest;
 use App\Models\ImprestReceipt;
+use App\Models\ImprestReceiptItem;
+use App\Models\TodImprestType;
 use App\Models\AuditLog;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class TodImprestService
 {
     /**
-     * Generate unique reference number for TOD imprest requisition.
+     * Record a direct Imprest Received from TOD with one or more type/amount lines.
      */
-    public function generateRequestReference(FinancialYear $financialYear, Vote $vote): string
-    {
-        $year = $financialYear->year;
-        $voteNum = $vote->number;
-        $count = ImprestRequest::where('financial_year_id', $financialYear->id)->count() + 1;
-
-        do {
-            $ref = sprintf('TOD-REQ/%d/%s/%04d', $year, $voteNum, $count++);
-        } while (ImprestRequest::where('reference_no', $ref)->exists());
-
-        return $ref;
-    }
-
-    /**
-     * Generate unique reference number for TOD imprest receipt.
-     */
-    public function generateReceiptReference(FinancialYear $financialYear): string
-    {
-        $year = $financialYear->year;
-        $count = ImprestReceipt::count() + 1;
-
-        do {
-            $ref = sprintf('TOD-REC/%d/%04d', $year, $count++);
-        } while (ImprestReceipt::where('reference_no', $ref)->exists());
-
-        return $ref;
-    }
-
-    /**
-     * Create a new Imprest Requisition to TOD (Treasury Operations Department).
-     */
-    public function createRequest(array $data, User $user): ImprestRequest
+    public function recordDirectReceipt(array $data, User $user): ImprestReceipt
     {
         return DB::transaction(function () use ($data, $user) {
-            $fy = FinancialYear::findOrFail($data['financial_year_id']);
-            $vote = Vote::findOrFail($data['vote_id']);
+            $receivedDate = Carbon::parse($data['received_at']);
+            $fyId = $data['financial_year_id'] ?? null;
 
-            $ref = $data['reference_no'] ?? $this->generateRequestReference($fy, $vote);
+            if (!$fyId) {
+                $fy = FinancialYear::where('year', $receivedDate->year)->first()
+                    ?? FinancialYear::where('is_active', true)->first()
+                    ?? FinancialYear::first();
+                $fyId = $fy?->id;
+            }
 
-            $request = ImprestRequest::create([
-                'financial_year_id'   => $fy->id,
-                'imprest_type_id'     => $data['imprest_type_id'] ?? null,
-                'imprest_sub_type_id' => $data['imprest_sub_type_id'] ?? null,
-                'vote_id'             => $vote->id,
-                'financial_head_id'   => $data['financial_head_id'],
-                'month'               => (int) $data['month'],
-                'requested_amount'    => (float) $data['requested_amount'],
-                'description'         => $data['description'] ?? null,
-                'status'              => ImprestRequest::STATUS_PENDING,
-                'reference_no'        => $ref,
-                'submitted_at'        => $data['submitted_at'] ?? now()->toDateString(),
-                'created_by_user_id'  => $user->id,
+            $items = array_values($data['items']);
+            $totalAmount = round(array_reduce($items, fn($carry, $item) => $carry + (float) $item['amount'], 0.0), 2);
+            $primaryItem = $items[0] ?? null;
+
+            $receipt = ImprestReceipt::create([
+                'financial_year_id'   => $fyId,
+                'imprest_request_id'  => null,
+                'reference_no'        => trim($data['reference_no']),
+                'receipt_number'      => trim($data['receipt_number']),
+                'received_at'         => $receivedDate->toDateString(),
+                'received_amount'     => $totalAmount,
+                'imprest_type_id'     => $primaryItem['imprest_type_id'] ?? null,
+                'imprest_sub_type_id' => $primaryItem['imprest_sub_type_id'] ?? null,
+                'received_by_user_id' => $user->id,
                 'remarks'             => $data['remarks'] ?? null,
             ]);
 
-            AuditLog::create([
-                'user_id'      => $user->id,
-                'action'       => 'CREATE_TOD_IMPREST_REQUEST',
-                'table_name'   => 'imprest_requests',
-                'record_id'    => $request->id,
-                'old_values'   => null,
-                'new_values'   => $request->toArray(),
-                'performed_at' => now(),
-            ]);
-
-            return $request;
-        });
-    }
-
-    /**
-     * Record an Imprest Receipt received from TOD against an existing request.
-     */
-    public function recordReceipt(ImprestRequest $request, array $data, User $user): ImprestReceipt
-    {
-        return DB::transaction(function () use ($request, $data, $user) {
-            $oldValues = $request->toArray();
-            $fy = $request->financialYear;
-
-            $ref = $data['reference_no'] ?? $this->generateReceiptReference($fy);
-            $amount = (float) $data['received_amount'];
-
-            // 1. Create Receipt Record
-            $receipt = ImprestReceipt::create([
-                'imprest_request_id' => $request->id,
-                'received_amount'    => $amount,
-                'reference_no'       => $ref,
-                'received_at'        => $data['received_at'] ?? now()->toDateString(),
-                'receipt_method'     => $data['receipt_method'] ?? 'CBSL RTGS Transfer',
-                'bank_name'          => $data['bank_name'] ?? 'Bank of Ceylon - Provincial Treasury Account',
-                'account_number'     => $data['account_number'] ?? '7040001234',
-                'received_by_user_id'=> $user->id,
-                'remarks'            => $data['remarks'] ?? null,
-            ]);
-
-            // 2. Recalculate status of the TOD Imprest Request
-            $totalReceived = (float) $request->receipts()->sum('received_amount');
-            $requested = (float) $request->requested_amount;
-
-            if ($totalReceived >= $requested) {
-                $newStatus = ImprestRequest::STATUS_COMPLETED;
-                $approvedAt = now();
-                $approvedBy = $user->id;
-            } elseif ($totalReceived > 0) {
-                $newStatus = ImprestRequest::STATUS_PARTIAL;
-                $approvedAt = $request->approved_at;
-                $approvedBy = $request->approved_by_user_id;
-            } else {
-                $newStatus = ImprestRequest::STATUS_PENDING;
-                $approvedAt = null;
-                $approvedBy = null;
+            foreach ($items as $item) {
+                $receipt->items()->create([
+                    'imprest_type_id'     => $item['imprest_type_id'],
+                    'imprest_sub_type_id' => !empty($item['imprest_sub_type_id']) ? $item['imprest_sub_type_id'] : null,
+                    'amount'              => round((float) $item['amount'], 2),
+                    'remarks'             => $item['remarks'] ?? null,
+                ]);
             }
 
-            $request->update([
-                'status'              => $newStatus,
-                'approved_at'         => $approvedAt,
-                'approved_by_user_id' => $approvedBy,
-            ]);
+            $receipt->load('items');
 
-            // 3. Log Audit
             AuditLog::create([
                 'user_id'      => $user->id,
-                'action'       => 'RECORD_TOD_IMPREST_RECEIPT',
+                'action'       => 'CREATE_TOD_IMPREST_RECEIPT',
                 'table_name'   => 'imprest_receipts',
                 'record_id'    => $receipt->id,
-                'old_values'   => $oldValues,
-                'new_values'   => [
-                    'request' => $request->fresh()->toArray(),
-                    'receipt' => $receipt->toArray(),
-                ],
+                'old_values'   => null,
+                'new_values'   => $receipt->toArray(),
                 'performed_at' => now(),
             ]);
 
@@ -153,60 +72,166 @@ class TodImprestService
     }
 
     /**
-     * Get macro summary of TOD Imprests (National Treasury Inflows).
+     * Update an existing Imprest Received from TOD record and its type/amount lines.
      */
-    public function getTodSummary(?int $financialYearId = null): array
+    public function updateDirectReceipt(ImprestReceipt $receipt, array $data, User $user): ImprestReceipt
     {
-        $query = ImprestRequest::query();
+        return DB::transaction(function () use ($receipt, $data, $user) {
+            $oldValues = $receipt->load('items')->toArray();
+            $receivedDate = Carbon::parse($data['received_at']);
+            $fyId = $data['financial_year_id'] ?? $receipt->financial_year_id;
+
+            if (!$fyId) {
+                $fy = FinancialYear::where('year', $receivedDate->year)->first()
+                    ?? FinancialYear::where('is_active', true)->first();
+                $fyId = $fy?->id;
+            }
+
+            $items = array_values($data['items']);
+            $totalAmount = round(array_reduce($items, fn($carry, $item) => $carry + (float) $item['amount'], 0.0), 2);
+            $primaryItem = $items[0] ?? null;
+
+            $receipt->update([
+                'financial_year_id'   => $fyId,
+                'reference_no'        => trim($data['reference_no']),
+                'receipt_number'      => trim($data['receipt_number']),
+                'received_at'         => $receivedDate->toDateString(),
+                'received_amount'     => $totalAmount,
+                'imprest_type_id'     => $primaryItem['imprest_type_id'] ?? null,
+                'imprest_sub_type_id' => $primaryItem['imprest_sub_type_id'] ?? null,
+                'remarks'             => $data['remarks'] ?? null,
+            ]);
+
+            $receipt->items()->delete();
+            foreach ($items as $item) {
+                $receipt->items()->create([
+                    'imprest_type_id'     => $item['imprest_type_id'],
+                    'imprest_sub_type_id' => !empty($item['imprest_sub_type_id']) ? $item['imprest_sub_type_id'] : null,
+                    'amount'              => round((float) $item['amount'], 2),
+                    'remarks'             => $item['remarks'] ?? null,
+                ]);
+            }
+
+            $updated = $receipt->fresh(['items']);
+
+            AuditLog::create([
+                'user_id'      => $user->id,
+                'action'       => 'UPDATE_TOD_IMPREST_RECEIPT',
+                'table_name'   => 'imprest_receipts',
+                'record_id'    => $receipt->id,
+                'old_values'   => $oldValues,
+                'new_values'   => $updated->toArray(),
+                'performed_at' => now(),
+            ]);
+
+            return $updated;
+        });
+    }
+
+    /**
+     * Delete an Imprest Received from TOD record.
+     */
+    public function deleteDirectReceipt(ImprestReceipt $receipt, User $user): void
+    {
+        DB::transaction(function () use ($receipt, $user) {
+            $oldValues = $receipt->load('items')->toArray();
+            $id = $receipt->id;
+            $receipt->delete();
+
+            AuditLog::create([
+                'user_id'      => $user->id,
+                'action'       => 'DELETE_TOD_IMPREST_RECEIPT',
+                'table_name'   => 'imprest_receipts',
+                'record_id'    => $id,
+                'old_values'   => $oldValues,
+                'new_values'   => null,
+                'performed_at' => now(),
+            ]);
+        });
+    }
+
+    /**
+     * Get macro summary of Received Imprests from TOD (accurately aggregated across multi-type items).
+     */
+    public function getTodSummary(?int $financialYearId = null, ?int $imprestTypeId = null): array
+    {
+        $receiptsQuery = ImprestReceipt::query();
         if ($financialYearId) {
-            $query->where('financial_year_id', $financialYearId);
+            $receiptsQuery->where('financial_year_id', $financialYearId);
+        }
+        if ($imprestTypeId) {
+            $receiptsQuery->where(function ($q) use ($imprestTypeId) {
+                $q->where('imprest_type_id', $imprestTypeId)
+                  ->orWhereHas('items', fn($iq) => $iq->where('imprest_type_id', $imprestTypeId));
+            });
         }
 
-        $totalRequested = (float) (clone $query)->sum('requested_amount');
+        $totalReceipts = (clone $receiptsQuery)->count();
 
-        $receiptsQuery = ImprestReceipt::whereHas('imprestRequest', function ($q) use ($financialYearId) {
+        // Sum item amounts for exact breakdown across multi-type receipts
+        $itemsQuery = ImprestReceiptItem::whereHas('imprestReceipt', function ($q) use ($financialYearId) {
             if ($financialYearId) {
                 $q->where('financial_year_id', $financialYearId);
             }
         });
-        $totalReceived = (float) $receiptsQuery->sum('received_amount');
-        $balancePending = max(0.0, $totalRequested - $totalReceived);
 
-        $fulfillmentRate = $totalRequested > 0 ? round(($totalReceived / $totalRequested) * 100, 1) : 0.0;
+        if ($imprestTypeId) {
+            $itemsQuery->where('imprest_type_id', $imprestTypeId);
+        }
 
-        $totalRequests = (clone $query)->count();
-        $completedCount = (clone $query)->whereIn('status', [ImprestRequest::STATUS_COMPLETED, 'completed'])->count();
-        $partialCount = (clone $query)->where('status', ImprestRequest::STATUS_PARTIAL)->count();
-        $pendingCount = (clone $query)->where('status', ImprestRequest::STATUS_PENDING)->count();
+        // Check if receipts have items; fall back gracefully if any legacy receipt lacks items
+        $hasItems = (clone $itemsQuery)->exists();
+        if ($hasItems) {
+            $totalReceived = (float) (clone $itemsQuery)->sum('amount');
 
-        // Vote-wise breakdown
-        $byVote = Vote::with(['imprestRequests' => function ($q) use ($financialYearId) {
-            if ($financialYearId) {
-                $q->where('financial_year_id', $financialYearId);
-            }
-        }])->get()->map(function ($vote) {
-            $requested = (float) $vote->imprestRequests->sum('requested_amount');
-            $received = (float) $vote->imprestRequests->flatMap->receipts->sum('received_amount');
-            return [
-                'vote_id'     => $vote->id,
-                'vote_number' => $vote->number,
-                'description' => $vote->description,
-                'requested'   => $requested,
-                'received'    => $received,
-                'balance'     => max(0.0, $requested - $received),
-            ];
-        });
+            $recurrentReceived = (float) (clone $itemsQuery)->whereHas('imprestType', function ($q) {
+                $q->where('category', TodImprestType::CATEGORY_RECURRENT);
+            })->sum('amount');
+
+            $capitalReceived = (float) (clone $itemsQuery)->whereHas('imprestType', function ($q) {
+                $q->whereIn('category', [
+                    TodImprestType::CATEGORY_CAPITAL,
+                    TodImprestType::CATEGORY_LINE_MINISTRY_CAPITAL,
+                ]);
+            })->sum('amount');
+
+            $currentMonthItems = (clone $itemsQuery)->whereHas('imprestReceipt', function ($q) {
+                $q->whereYear('received_at', now()->year)
+                  ->whereMonth('received_at', now()->month);
+            });
+            $currentMonthReceived = (float) $currentMonthItems->sum('amount');
+        } else {
+            $totalReceived = (float) (clone $receiptsQuery)->sum('received_amount');
+
+            $recurrentReceived = (float) (clone $receiptsQuery)->whereHas('imprestType', function ($q) {
+                $q->where('category', TodImprestType::CATEGORY_RECURRENT);
+            })->sum('received_amount');
+
+            $capitalReceived = (float) (clone $receiptsQuery)->whereHas('imprestType', function ($q) {
+                $q->whereIn('category', [
+                    TodImprestType::CATEGORY_CAPITAL,
+                    TodImprestType::CATEGORY_LINE_MINISTRY_CAPITAL,
+                ]);
+            })->sum('received_amount');
+
+            $currentMonthReceived = (float) (clone $receiptsQuery)
+                ->whereYear('received_at', now()->year)
+                ->whereMonth('received_at', now()->month)
+                ->sum('received_amount');
+        }
+
+        $currentMonthCount = (clone $receiptsQuery)
+            ->whereYear('received_at', now()->year)
+            ->whereMonth('received_at', now()->month)
+            ->count();
 
         return [
-            'total_requested'  => $totalRequested,
-            'total_received'   => $totalReceived,
-            'balance_pending'  => $balancePending,
-            'fulfillment_rate' => $fulfillmentRate,
-            'total_requests'   => $totalRequests,
-            'completed_count'  => $completedCount,
-            'partial_count'    => $partialCount,
-            'pending_count'    => $pendingCount,
-            'by_vote'          => $byVote,
+            'total_received'         => $totalReceived,
+            'total_receipts'         => $totalReceipts,
+            'recurrent_received'     => $recurrentReceived,
+            'capital_received'       => $capitalReceived,
+            'current_month_received' => $currentMonthReceived,
+            'current_month_count'    => $currentMonthCount,
         ];
     }
 }

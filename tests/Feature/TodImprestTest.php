@@ -5,10 +5,8 @@ namespace Tests\Feature;
 use Tests\TestCase;
 use App\Models\User;
 use App\Models\FinancialYear;
-use App\Models\Vote;
-use App\Models\FinancialHead;
-use App\Models\ImprestRequest;
 use App\Models\ImprestReceipt;
+use App\Models\TodImprestType;
 use App\Services\TodImprestService;
 
 class TodImprestTest extends TestCase
@@ -16,18 +14,18 @@ class TodImprestTest extends TestCase
     protected User $treasuryUser;
     protected User $treasuryAdmin;
     protected FinancialYear $financialYear;
-    protected Vote $vote;
-    protected FinancialHead $head;
+    protected TodImprestType $mainType;
+    protected ?TodImprestType $subType;
 
-    protected array $createdRequestIds = [];
+    protected array $createdReceiptIds = [];
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->financialYear = FinancialYear::where('year', 2026)->first() ?? FinancialYear::first();
-        $this->vote = Vote::first();
-        $this->head = FinancialHead::first();
+        $this->mainType = TodImprestType::mainTypes()->active()->first();
+        $this->subType = $this->mainType ? $this->mainType->subTypes()->active()->first() : null;
 
         $this->treasuryUser = User::where('email', 'officer@npc.gov.lk')->first() ?? User::factory()->create();
         $this->treasuryAdmin = User::where('email', 'admin@npc.gov.lk')->first() ?? User::factory()->create();
@@ -42,9 +40,8 @@ class TodImprestTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (!empty($this->createdRequestIds)) {
-            ImprestReceipt::whereIn('imprest_request_id', $this->createdRequestIds)->delete();
-            ImprestRequest::whereIn('id', $this->createdRequestIds)->delete();
+        if (!empty($this->createdReceiptIds)) {
+            ImprestReceipt::whereIn('id', $this->createdReceiptIds)->delete();
         }
         parent::tearDown();
     }
@@ -55,122 +52,152 @@ class TodImprestTest extends TestCase
         $response->assertRedirect(route('login'));
     }
 
-    public function test_treasury_user_can_view_tod_imprests_index(): void
+    public function test_treasury_user_can_view_received_tod_imprests_index(): void
     {
         $response = $this->actingAs($this->treasuryUser)->get(route('tod-imprests.index'));
         $response->assertStatus(200);
-        $response->assertSee('Imprest from TOD');
-        $response->assertSee('TOTAL REQUESTED FROM TOD');
+        $response->assertSee('Received Imprest from TOD');
         $response->assertSee('TOTAL RECEIVED FROM TOD');
-        $response->assertSee('PENDING FROM TOD');
+        $response->assertSee('Reference Number');
+        $response->assertSee('Receipt Number');
+        $response->assertSee('Received Date');
+        $response->assertSee('Type of Imprest');
+        $response->assertDontSee('Requisition Imprest from TOD');
+        $response->assertDontSee('TOTAL REQUESTED FROM TOD');
     }
 
-    public function test_treasury_user_can_view_tod_requisition_create_page(): void
+    public function test_treasury_user_can_view_received_tod_imprest_create_page(): void
     {
         $response = $this->actingAs($this->treasuryUser)->get(route('tod-imprests.create'));
         $response->assertStatus(200);
-        $response->assertSee('Requisition Imprest from TOD');
-        $response->assertSee('Target Month');
-        $response->assertSee('Budget Vote');
+        $response->assertSee('Received Imprest from TOD');
+        $response->assertSee('Reference Number');
+        $response->assertSee('Receipt Number');
+        $response->assertSee('Received Date');
+        $response->assertSee('Add Type');
+        $response->assertSee('Total Received Imprest');
+        $response->assertSee('Type of Imprest');
     }
 
-    public function test_treasury_user_can_create_tod_imprest_requisition(): void
+    public function test_treasury_user_can_record_multi_type_received_imprest_with_auto_total(): void
     {
-        $uniqueDesc = 'Q3 Specialized Provincial Flood Relief Cash Requisition ' . uniqid();
+        $uniqueRef = 'TOD/REF/MULTI/' . uniqid();
+        $uniqueReceiptNo = 'RCPT/MULTI/' . uniqid();
+
+        $recurrentType = TodImprestType::where('code', 'RECURRENT')->first() ?? $this->mainType;
+        $capitalType = TodImprestType::where('code', 'CAPITAL')->first() ?? $this->mainType;
+        $recSubType = $recurrentType->subTypes()->active()->first();
+        $capSubType = $capitalType->subTypes()->active()->first();
+
         $payload = [
+            'reference_no'      => $uniqueRef,
+            'receipt_number'    => $uniqueReceiptNo,
+            'received_at'       => '2026-05-15',
             'financial_year_id' => $this->financialYear->id,
-            'vote_id'           => $this->vote->id,
-            'financial_head_id' => $this->head->id,
-            'month'             => 7,
-            'requested_amount'  => 30000000.00,
-            'description'       => $uniqueDesc,
-            'submitted_at'      => now()->toDateString(),
+            'remarks'           => 'Multi-type TOD remittance test',
+            'items'             => [
+                [
+                    'imprest_type_id'     => $recurrentType->id,
+                    'imprest_sub_type_id' => $recSubType?->id,
+                    'amount'              => 50000000.00,
+                ],
+                [
+                    'imprest_type_id'     => $capitalType->id,
+                    'imprest_sub_type_id' => $capSubType?->id,
+                    'amount'              => 20000000.00,
+                ],
+            ],
         ];
 
         $response = $this->actingAs($this->treasuryUser)->post(route('tod-imprests.store'), $payload);
+        $response->assertRedirect(route('tod-imprests.index'));
+        $response->assertSessionHas('success');
 
-        $request = ImprestRequest::where('description', $uniqueDesc)->first();
-        $this->assertNotNull($request);
-        $this->createdRequestIds[] = $request->id;
+        $receipt = ImprestReceipt::with('items')->where('reference_no', $uniqueRef)->first();
+        $this->assertNotNull($receipt);
+        $this->createdReceiptIds[] = $receipt->id;
 
-        $this->assertEquals(ImprestRequest::STATUS_PENDING, $request->status);
-        $this->assertEquals(30000000.00, (float) $request->requested_amount);
-        $this->assertStringStartsWith('TOD-REQ/', $request->reference_no);
+        $this->assertNull($receipt->imprest_request_id);
+        $this->assertEquals($uniqueReceiptNo, $receipt->receipt_number);
+        $this->assertEquals(70000000.00, (float) $receipt->received_amount);
+        $this->assertCount(2, $receipt->items);
+        $this->assertEquals(50000000.00, (float) $receipt->items[0]->amount);
+        $this->assertEquals(20000000.00, (float) $receipt->items[1]->amount);
 
-        $response->assertRedirect(route('tod-imprests.show', $request));
+        // Verify show and voucher views display both items and total
+        $showResp = $this->actingAs($this->treasuryUser)->get(route('tod-imprests.show', $receipt));
+        $showResp->assertStatus(200);
+        $showResp->assertSee('70,000,000.00');
+        $showResp->assertSee('50,000,000.00');
+        $showResp->assertSee('20,000,000.00');
     }
 
-    public function test_recording_receipt_updates_status_to_partial(): void
+    public function test_treasury_user_can_edit_and_update_multi_type_received_imprest(): void
     {
-        $request = ImprestRequest::create([
-            'financial_year_id'  => $this->financialYear->id,
-            'vote_id'            => $this->vote->id,
-            'financial_head_id'  => $this->head->id,
-            'month'              => 8,
-            'requested_amount'   => 40000000.00,
-            'description'        => 'August Provincial Services Requisition',
-            'status'             => ImprestRequest::STATUS_PENDING,
-            'reference_no'       => 'TOD-REQ/TEST/' . uniqid(),
-            'submitted_at'       => now()->toDateString(),
-            'created_by_user_id' => $this->treasuryUser->id,
+        $uniqueRef = 'TOD/EDIT/' . uniqid();
+        $uniqueReceiptNo = 'RCPT/EDIT/' . uniqid();
+
+        $receipt = ImprestReceipt::create([
+            'financial_year_id'   => $this->financialYear->id,
+            'reference_no'        => $uniqueRef,
+            'receipt_number'      => $uniqueReceiptNo,
+            'received_at'         => '2026-06-01',
+            'received_amount'     => 10000000.00,
+            'imprest_type_id'     => $this->mainType->id,
+            'received_by_user_id' => $this->treasuryUser->id,
         ]);
-        $this->createdRequestIds[] = $request->id;
+        $receipt->items()->create([
+            'imprest_type_id' => $this->mainType->id,
+            'amount'          => 10000000.00,
+        ]);
+        $this->createdReceiptIds[] = $receipt->id;
 
-        // Record partial receipt (15M out of 40M)
-        $payload = [
-            'received_amount' => 15000000.00,
-            'received_at'     => now()->toDateString(),
-            'receipt_method'  => 'CBSL RTGS Transfer',
-            'bank_name'       => 'Bank of Ceylon - Provincial Treasury Account',
-            'account_number'  => '7040001234',
-            'remarks'         => 'First tranche received from General Treasury.',
-        ];
+        $editResp = $this->actingAs($this->treasuryUser)->get(route('tod-imprests.edit', $receipt));
+        $editResp->assertStatus(200);
+        $editResp->assertSee($uniqueRef);
 
-        $response = $this->actingAs($this->treasuryUser)->post(route('tod-imprests.receipts.store', $request), $payload);
+        $secondType = TodImprestType::mainTypes()->where('id', '!=', $this->mainType->id)->first() ?? $this->mainType;
 
-        $request->refresh();
-        $this->assertEquals(ImprestRequest::STATUS_PARTIAL, $request->status);
-        $this->assertEquals(15000000.00, $request->total_received_amount);
-        $this->assertEquals(25000000.00, $request->balance_due);
+        $updateResp = $this->actingAs($this->treasuryUser)->put(route('tod-imprests.update', $receipt), [
+            'reference_no'      => $uniqueRef,
+            'receipt_number'    => $uniqueReceiptNo,
+            'received_at'       => '2026-06-02',
+            'financial_year_id' => $this->financialYear->id,
+            'remarks'           => 'Updated with two imprest types',
+            'items'             => [
+                [
+                    'imprest_type_id' => $this->mainType->id,
+                    'amount'          => 12500000.00,
+                ],
+                [
+                    'imprest_type_id' => $secondType->id,
+                    'amount'          => 7500000.00,
+                ],
+            ],
+        ]);
 
-        $response->assertRedirect(route('tod-imprests.show', $request));
+        $updateResp->assertRedirect(route('tod-imprests.index'));
+        $receipt->refresh()->load('items');
+        $this->assertEquals(20000000.00, (float) $receipt->received_amount);
+        $this->assertCount(2, $receipt->items);
+        $this->assertEquals('2026-06-02', $receipt->received_at->format('Y-m-d'));
     }
 
-    public function test_recording_full_receipt_updates_status_to_completed(): void
+    public function test_treasury_admin_can_delete_received_imprest(): void
     {
-        $request = ImprestRequest::create([
-            'financial_year_id'  => $this->financialYear->id,
-            'vote_id'            => $this->vote->id,
-            'financial_head_id'  => $this->head->id,
-            'month'              => 9,
-            'requested_amount'   => 20000000.00,
-            'description'        => 'September Transport & Roads Maintenance',
-            'status'             => ImprestRequest::STATUS_PENDING,
-            'reference_no'       => 'TOD-REQ/TEST/' . uniqid(),
-            'submitted_at'       => now()->toDateString(),
-            'created_by_user_id' => $this->treasuryUser->id,
+        $receipt = ImprestReceipt::create([
+            'financial_year_id'   => $this->financialYear->id,
+            'reference_no'        => 'TOD/DEL/' . uniqid(),
+            'receipt_number'      => 'RCPT/DEL/' . uniqid(),
+            'received_at'         => '2026-06-10',
+            'received_amount'     => 5000000.00,
+            'imprest_type_id'     => $this->mainType->id,
+            'received_by_user_id' => $this->treasuryAdmin->id,
         ]);
-        $this->createdRequestIds[] = $request->id;
 
-        // Record full receipt (20M out of 20M)
-        $payload = [
-            'received_amount' => 20000000.00,
-            'received_at'     => now()->toDateString(),
-            'receipt_method'  => 'CBSL RTGS Transfer',
-            'bank_name'       => 'Bank of Ceylon - Provincial Treasury Account',
-            'account_number'  => '7040001234',
-            'remarks'         => 'Full settlement received per TOD advice.',
-        ];
-
-        $response = $this->actingAs($this->treasuryAdmin)->post(route('tod-imprests.receipts.store', $request), $payload);
-
-        $request->refresh();
-        $this->assertTrue($request->isCompleted());
-        $this->assertEquals(20000000.00, $request->total_received_amount);
-        $this->assertEquals(0.00, $request->balance_due);
-        $this->assertEquals(100.0, $request->fulfillment_percentage);
-
-        $response->assertRedirect(route('tod-imprests.show', $request));
+        $response = $this->actingAs($this->treasuryAdmin)->delete(route('tod-imprests.destroy', $receipt));
+        $response->assertRedirect(route('tod-imprests.index'));
+        $this->assertDatabaseMissing('imprest_receipts', ['id' => $receipt->id]);
     }
 
     public function test_tod_imprest_service_computes_correct_summary(): void
@@ -178,22 +205,26 @@ class TodImprestTest extends TestCase
         $service = app(TodImprestService::class);
         $summary = $service->getTodSummary($this->financialYear->id);
 
-        $this->assertArrayHasKey('total_requested', $summary);
         $this->assertArrayHasKey('total_received', $summary);
-        $this->assertArrayHasKey('balance_pending', $summary);
-        $this->assertArrayHasKey('fulfillment_rate', $summary);
-        $this->assertGreaterThan(0, $summary['total_requested']);
+        $this->assertArrayHasKey('total_receipts', $summary);
+        $this->assertArrayHasKey('recurrent_received', $summary);
+        $this->assertArrayHasKey('capital_received', $summary);
+        $this->assertArrayHasKey('current_month_received', $summary);
         $this->assertGreaterThan(0, $summary['total_received']);
     }
 
-    public function test_can_view_tod_receipt_voucher(): void
+    public function test_can_view_tod_receipt_show_and_voucher(): void
     {
         $receipt = ImprestReceipt::first();
-        if ($receipt) {
-            $response = $this->actingAs($this->treasuryUser)->get(route('tod-imprests.receipts.voucher', $receipt));
-            $response->assertStatus(200);
-            $response->assertSee('Official TOD Imprest Receipt Acknowledgment');
-            $response->assertSee($receipt->reference_no);
-        }
+        $this->assertNotNull($receipt);
+
+        $showResp = $this->actingAs($this->treasuryUser)->get(route('tod-imprests.show', $receipt));
+        $showResp->assertStatus(200);
+        $showResp->assertSee($receipt->reference_no);
+
+        $voucherResp = $this->actingAs($this->treasuryUser)->get(route('tod-imprests.receipts.voucher', $receipt));
+        $voucherResp->assertStatus(200);
+        $voucherResp->assertSee('Official TOD Imprest Receipt Acknowledgment');
+        $voucherResp->assertSee($receipt->reference_no);
     }
 }

@@ -16,6 +16,7 @@ class InstitutionImprestRequest extends Model
         'financial_year_id',
         'vote_id',
         'financial_head_id',
+        'request_type',
         'month',
         'requested_amount',
         'description',
@@ -82,6 +83,31 @@ class InstitutionImprestRequest extends Model
     public function distributions()
     {
         return $this->hasMany(InstitutionImprestDistribution::class, 'institution_imprest_request_id');
+    }
+
+    public function items()
+    {
+        return $this->hasMany(InstitutionImprestRequestItem::class, 'institution_imprest_request_id')->orderBy('id');
+    }
+
+    public function getRequestTypeLabelAttribute(): string
+    {
+        return match ($this->request_type) {
+            'recurrent'     => 'Recurrent',
+            'capital'       => 'Capital',
+            'line_ministry' => 'Line Ministry',
+            default         => $this->request_type ? ucfirst($this->request_type) : 'Standard',
+        };
+    }
+
+    public function getRequestTypeBadgeClassAttribute(): string
+    {
+        return match ($this->request_type) {
+            'recurrent'     => 'bg-primary-subtle text-primary border border-primary-subtle',
+            'capital'       => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
+            'line_ministry' => 'bg-info-subtle text-info border border-info-subtle',
+            default         => 'bg-light text-secondary border',
+        };
     }
 
     public function createdBy()

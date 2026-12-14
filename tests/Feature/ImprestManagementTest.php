@@ -52,11 +52,11 @@ class ImprestManagementTest extends TestCase
         if (!$this->instituteAdmin->hasRole('Institution Admin')) {
             $this->instituteAdmin->assignRole('Institution Admin');
         }
-        if (!$this->treasuryUser->hasRole('Budget Officer')) {
-            $this->treasuryUser->assignRole('Budget Officer');
+        if (!$this->treasuryUser->hasRole('Treasury User')) {
+            $this->treasuryUser->assignRole('Treasury User');
         }
-        if (!$this->treasuryAdmin->hasRole('Provincial Treasury Admin')) {
-            $this->treasuryAdmin->assignRole('Provincial Treasury Admin');
+        if (!$this->treasuryAdmin->hasRole('Super Admin') && !$this->treasuryAdmin->hasRole('Treasury Admin')) {
+            $this->treasuryAdmin->assignRole('Treasury Admin');
         }
     }
 

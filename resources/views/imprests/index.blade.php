@@ -141,20 +141,20 @@
     <!-- Filter Bar -->
     <div class="gov-card p-3 mb-4">
         <form method="GET" action="{{ route('imprests.index') }}" class="row g-2 align-items-end">
-            <div class="col-md-3">
-                <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">SEARCH</label>
+            <div class="col-md-6 col-xl-{{ $isTreasury ? '2' : '3' }}">
+                <label class="form-label fw-semibold text-muted" style="font-size: 0.72rem;">SEARCH</label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
                     <input type="text" 
                            name="search" 
                            class="form-control" 
-                           placeholder="Search Ref, Purpose, Institution..." 
+                           placeholder="Ref, Purpose, Institution..." 
                            value="{{ request('search') }}">
                 </div>
             </div>
 
-            <div class="col-md-2">
-                <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">WORKFLOW STATUS</label>
+            <div class="col-md-6 col-xl-2">
+                <label class="form-label fw-semibold text-muted" style="font-size: 0.72rem;">WORKFLOW STATUS</label>
                 <select name="status" class="form-select form-select-sm">
                     <option value="">All Statuses</option>
                     <option value="submitted" {{ request('status') === 'submitted' ? 'selected' : '' }}>1. Pending Institute Certification</option>
@@ -166,10 +166,10 @@
             </div>
 
             @if($isTreasury)
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">INSTITUTION</label>
+                <div class="col-md-6 col-xl-2">
+                    <label class="form-label fw-semibold text-muted" style="font-size: 0.72rem;">INSTITUTION</label>
                     <select name="institution_id" class="form-select form-select-sm">
-                        <option value="">All Provincial Institutions</option>
+                        <option value="">All Institutions</option>
                         @foreach($institutions as $inst)
                             <option value="{{ $inst->id }}" {{ request('institution_id') == $inst->id ? 'selected' : '' }}>
                                 {{ ($inst->head_no ?? $inst->vote_code) ? ($inst->head_no ?? $inst->vote_code) . ' - ' : '' }}{{ $inst->name }}
@@ -179,20 +179,41 @@
                 </div>
             @endif
 
-            <div class="col-md-2">
-                <label class="form-label fw-semibold text-muted" style="font-size: 0.75rem;">BUDGET VOTE</label>
-                <select name="vote_id" class="form-select form-select-sm">
-                    <option value="">All Votes</option>
-                    @foreach($votes as $vote)
-                        <option value="{{ $vote->id }}" {{ request('vote_id') == $vote->id ? 'selected' : '' }}>
-                            Vote {{ $vote->number }}
+            <div class="col-md-6 col-xl-{{ $isTreasury ? '2' : '3' }}">
+                <label class="form-label fw-semibold text-muted" style="font-size: 0.72rem;">IMPREST CATEGORY (SUB-PROJECT)</label>
+                <select name="sub_project_id" class="form-select form-select-sm">
+                    <option value="">-- Select Sub-Project --</option>
+                    @foreach($subProjects as $sp)
+                        <option value="{{ $sp->id }}" {{ request('sub_project_id') == $sp->id ? 'selected' : '' }}>
+                            {{ is_numeric($sp->code) ? sprintf('%03d', (int)$sp->code) : $sp->code }} - {{ $sp->name }}
                         </option>
                     @endforeach
+                    <option value="line_ministry" {{ request('sub_project_id') === 'line_ministry' ? 'selected' : '' }}>
+                        Line Ministry
+                    </option>
                 </select>
             </div>
 
-            <div class="col-md-2 d-flex gap-1">
-                <button type="submit" class="btn btn-sm btn-primary w-100">
+            <div class="col-6 col-md-4 col-xl-1" style="min-width: 130px;">
+                <label class="form-label fw-semibold text-muted" style="font-size: 0.72rem;">FROM DATE</label>
+                <input type="date"
+                       name="from_date"
+                       class="form-control form-control-sm"
+                       value="{{ request('from_date') }}"
+                       title="Imprest Requested From Date">
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-1" style="min-width: 130px;">
+                <label class="form-label fw-semibold text-muted" style="font-size: 0.72rem;">TO DATE</label>
+                <input type="date"
+                       name="to_date"
+                       class="form-control form-control-sm"
+                       value="{{ request('to_date') }}"
+                       title="Imprest Requested To Date">
+            </div>
+
+            <div class="col-12 col-md-4 col-xl d-flex gap-1">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
                     <i class="bi bi-funnel-fill me-1"></i> Filter
                 </button>
                 <a href="{{ route('imprests.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
@@ -208,7 +229,7 @@
                     <tr>
                         <th style="width: 140px;">Reference No</th>
                         <th>Institution &amp; Purpose</th>
-                        <th>Vote / Financial Head</th>
+                        <th>Imprest Category / Sub-Project</th>
                         <th>Month &amp; Date</th>
                         <th class="text-end">Requested Amount</th>
                         <th class="text-center">Workflow Stage</th>
@@ -239,14 +260,45 @@
                                 </div>
                             </td>
 
-                            <!-- Vote & Head -->
+                            <!-- Imprest Category / Sub-Project -->
                             <td>
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.75rem;">
-                                    Vote {{ $req->vote->number }}
-                                </span>
-                                <div class="text-muted font-monospace mt-1" style="font-size: 0.72rem;">
-                                    Head {{ $req->financialHead->code }}
-                                </div>
+                                @php
+                                    $itemSubProjects = $req->items
+                                        ->map(fn($it) => $it->subProject ?? $it->setting?->subProject)
+                                        ->filter()
+                                        ->unique('id');
+                                @endphp
+                                @if($req->request_type)
+                                    <span class="badge {{ $req->request_type_badge_class }} px-2 py-1" style="font-size: 0.74rem;">
+                                        {{ $req->request_type_label }}
+                                    </span>
+                                    @if($itemSubProjects->isNotEmpty())
+                                        <div class="mt-1 d-flex flex-wrap gap-1">
+                                            @foreach($itemSubProjects as $isp)
+                                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.68rem;">
+                                                    {{ is_numeric($isp->code) ? sprintf('%03d', (int)$isp->code) : $isp->code }} - {{ \Illuminate\Support\Str::limit($isp->name, 22) }}
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @elseif($req->items->isNotEmpty())
+                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                            {{ $req->items->count() }} {{ \Illuminate\Support\Str::plural('item', $req->items->count()) }}
+                                        </div>
+                                    @endif
+                                @elseif($req->vote)
+                                    @if($req->vote->subProject)
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.72rem;">
+                                            {{ is_numeric($req->vote->subProject->code) ? sprintf('%03d', (int)$req->vote->subProject->code) : $req->vote->subProject->code }} - {{ \Illuminate\Support\Str::limit($req->vote->subProject->name, 22) }}
+                                        </span>
+                                    @endif
+                                    <div class="mt-1">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.72rem;">
+                                            Vote {{ $req->vote->number }}
+                                        </span>
+                                    </div>
+                                @else
+                                    <span class="text-muted small">&mdash;</span>
+                                @endif
                             </td>
 
                             <!-- Month & Submitted Date -->

@@ -14,6 +14,13 @@ class TodImprestTypeController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware(function ($request, $next) {
+            $user = Auth::user();
+            if ($user && ($user->isRestrictedToInstitution() || !$user->isCentralTreasury())) {
+                abort(403, 'TOD Imprest configuration is restricted to Central Treasury Administrators.');
+            }
+            return $next($request);
+        });
     }
 
     /**
@@ -25,9 +32,9 @@ class TodImprestTypeController extends Controller
         $category = $request->input('category');
 
         $query = TodImprestType::with(['subTypes' => function ($q) {
-            $q->withCount(['imprestRequests', 'subTypeImprestRequests']);
+            $q->withCount(['imprestReceiptItems', 'subTypeImprestReceiptItems']);
         }])
-        ->withCount(['imprestRequests', 'subTypeImprestRequests'])
+        ->withCount(['imprestReceiptItems', 'subTypeImprestReceiptItems'])
         ->mainTypes()
         ->orderBy('sort_order')
         ->orderBy('name');
@@ -154,12 +161,14 @@ class TodImprestTypeController extends Controller
      */
     public function destroy(TodImprestType $todImprestType)
     {
-        $hasRequests = $todImprestType->imprestRequests()->exists()
-            || $todImprestType->subTypeImprestRequests()->exists();
+        $hasReceipts = $todImprestType->imprestReceipts()->exists()
+            || $todImprestType->subTypeImprestReceipts()->exists()
+            || $todImprestType->imprestReceiptItems()->exists()
+            || $todImprestType->subTypeImprestReceiptItems()->exists();
 
         $hasChildren = $todImprestType->subTypes()->exists();
 
-        if ($hasRequests || $hasChildren) {
+        if ($hasReceipts || $hasChildren) {
             $todImprestType->update(['is_active' => false]);
 
             AuditLog::create([

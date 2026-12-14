@@ -25,9 +25,7 @@ class UserPolicy
     public function viewAny(User $actor): bool
     {
         return $actor->can('view-users')
-            || $actor->isTreasuryAdmin()
-            || $actor->isInstituteAdmin()
-            || $actor->isAuditor();
+            || $actor->isTreasuryAdmin();
     }
 
     /**
@@ -39,12 +37,12 @@ class UserPolicy
             return true;
         }
 
-        if ($actor->isTreasuryAdmin() || $actor->isAuditor()) {
+        if ($actor->isCentralTreasury()) {
             return true;
         }
 
-        if ($actor->isInstituteAdmin() || $actor->isInstituteUser()) {
-            return $actor->institution_id && ((int) $actor->institution_id === (int) $target->institution_id);
+        if ($actor->isRestrictedToInstitution() && $actor->can('view-users')) {
+            return (int) $actor->institution_id === (int) $target->institution_id;
         }
 
         return false;
@@ -56,8 +54,7 @@ class UserPolicy
     public function create(User $actor): bool
     {
         return $actor->can('create-users')
-            || $actor->isTreasuryAdmin()
-            || $actor->isInstituteAdmin();
+            || $actor->isTreasuryAdmin();
     }
 
     /**
@@ -65,25 +62,28 @@ class UserPolicy
      */
     public function update(User $actor, User $target): bool
     {
-        // Target is Super Administrator -> only Super Admin can edit
+        // Target is Super Admin -> only Super Admin can edit
         if ($target->isSuperAdmin() && !$actor->isSuperAdmin()) {
             return false;
         }
 
-        // Treasury Admin can edit anyone except Super Admin
+        // Central Treasury Admin can edit
         if ($actor->isTreasuryAdmin()) {
             return true;
         }
 
-        // Institution Admin can only edit users of their own institution with lower or equal rank
-        if ($actor->isInstituteAdmin()) {
-            return $actor->institution_id
-                && ((int) $actor->institution_id === (int) $target->institution_id)
+        // Self editing basic profile
+        if ($actor->id === $target->id) {
+            return true;
+        }
+
+        // Institution users can ONLY edit other users in their institution if explicitly granted edit-users permission
+        if ($actor->isRestrictedToInstitution() && $actor->can('edit-users')) {
+            return (int) $actor->institution_id === (int) $target->institution_id
                 && ($target->role_rank <= $actor->role_rank);
         }
 
-        // Self editing basic profile
-        return $actor->id === $target->id;
+        return false;
     }
 
     /**
@@ -109,9 +109,9 @@ class UserPolicy
             return $target->role_rank < $actor->role_rank;
         }
 
-        if ($actor->isInstituteAdmin()) {
-            return $actor->institution_id
-                && ((int) $actor->institution_id === (int) $target->institution_id)
+        // Institution users can ONLY delete lower-rank users in their institution if explicitly granted delete-users permission
+        if ($actor->isRestrictedToInstitution() && $actor->can('delete-users')) {
+            return (int) $actor->institution_id === (int) $target->institution_id
                 && ($target->role_rank < $actor->role_rank);
         }
 

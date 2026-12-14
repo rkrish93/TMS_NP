@@ -182,6 +182,16 @@ class Institution extends Model
         return $this->hasMany(Institution::class, 'parent_id')->orderBy('head_no');
     }
 
+    public function votes()
+    {
+        return $this->belongsToMany(Vote::class, 'institution_vote')->withTimestamps();
+    }
+
+    public function directVotes()
+    {
+        return $this->hasMany(Vote::class);
+    }
+
     public function allocationDistributions()
     {
         return $this->hasMany(AllocationDistribution::class);

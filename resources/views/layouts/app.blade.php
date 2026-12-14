@@ -402,88 +402,180 @@
                 <i class="bi bi-bank2"></i>
             </div>
             <div class="brand-text">
-                <h6>NPC-TMS</h6>
+                <h6>NPC-TMIS</h6>
                 <div class="brand-subtext">Northern Province</div>
             </div>
         </div>
 
         <!-- Navigation Links -->
+        @php
+            $authUser = Auth::user();
+            $canSeeBudgetMenu = $authUser && (
+                $authUser->canAccessMenu('view-budget-votes') ||
+                $authUser->canAccessMenu('manage-budget-classifications') ||
+                $authUser->canAccessMenu('view-grant-allocations') ||
+                $authUser->canAccessMenu('view-budget-allocations') ||
+                $authUser->canAccessMenu('view-supplementary-allocations') ||
+                $authUser->canAccessMenu('view-allocation-distributions') ||
+                $authUser->canAccessMenu('view-allocation-revisions')
+            );
+            $canSeeTodMenu = $authUser && (
+                $authUser->canAccessMenu('view-tod-imprests') ||
+                $authUser->canAccessMenu('manage-tod-imprest-types')
+            );
+            $canSeeImprestMenu = $authUser && (
+                $authUser->canAccessMenu('view-imprest') ||
+                $authUser->canAccessMenu('request-imprest')
+            );
+            $canSeeSettingsMenu = $authUser && (
+                $authUser->canAccessMenu('manage-imprest-type-settings')
+            );
+            $canSeeGovMenu = $authUser && (
+                $authUser->canAccessMenu('view-institutions') ||
+                $authUser->canAccessMenu('view-users') ||
+                $authUser->isSuperAdmin() ||
+                $authUser->canAccessMenu('view-approval-workflow') ||
+                $authUser->canAccessMenu('view-audit-logs')
+            );
+        @endphp
         <nav class="sidebar-nav">
-            <div class="nav-section-title">Core Treasury</div>
-            <a href="{{ route('dashboard') }}" class="nav-link {{ request()->routeIs('dashboard') || request()->is('/') ? 'active' : '' }}">
-                <i class="bi bi-speedometer2"></i>
-                <span>Executive Dashboard</span>
-            </a>
-
-            <div class="nav-section-title">Budget Management</div>
-            <a href="{{ route('grant-allocations.index') }}" class="nav-link {{ request()->routeIs('grant-allocations.*') ? 'active' : '' }}">
-                <i class="bi bi-wallet2"></i>
-                <span>Grant Allocations (Start of FY)</span>
-            </a>
-            <a href="{{ route('budget-allocations.index') }}" class="nav-link {{ request()->routeIs('budget-allocations.*') ? 'active' : '' }}">
-                <i class="bi bi-calendar-check"></i>
-                <span>Annual Vote Allocations</span>
-            </a>
-            <a href="{{ route('supplementary-allocations.index') }}" class="nav-link {{ request()->routeIs('supplementary-allocations.*') ? 'active' : '' }}">
-                <i class="bi bi-file-earmark-plus"></i>
-                <span>Supplementary Allocations</span>
-            </a>
-            <a href="{{ route('allocation-distributions.index') }}" class="nav-link {{ request()->routeIs('allocation-distributions.*') ? 'active' : '' }}">
-                <i class="bi bi-diagram-3"></i>
-                <span>Allocation Distributions</span>
-            </a>
-            <a href="{{ route('allocation-revisions.index') }}" class="nav-link {{ request()->routeIs('allocation-revisions.*') ? 'active' : '' }}">
-                <i class="bi bi-pencil-square"></i>
-                <span>Allocation Revisions</span>
-            </a>
-
-            <div class="nav-section-title">Imprest Management</div>
-            <a href="{{ route('tod-imprests.index') }}" class="nav-link {{ request()->routeIs('tod-imprests.*') ? 'active' : '' }}">
-                <i class="bi bi-bank2"></i>
-                <span>Imprest from TOD</span>
-            </a>
-            <a href="{{ route('tod-imprest-types.index') }}" class="nav-link {{ request()->routeIs('tod-imprest-types.*') ? 'active' : '' }}">
-                <i class="bi bi-diagram-3"></i>
-                <span>TOD Imprest Types</span>
-            </a>
-            <a href="{{ route('imprests.index') }}" class="nav-link {{ request()->routeIs('imprests.*') ? 'active' : '' }}">
-                <i class="bi bi-cash-stack"></i>
-                <span>Institution Imprests</span>
-            </a>
-
-            <div class="nav-section-title">Governance & Master Data</div>
-            <a href="{{ route('institutions.index') }}" class="nav-link {{ request()->routeIs('institutions.*') ? 'active' : '' }}">
-                <i class="bi bi-buildings"></i>
-                <span>Provincial Institutions</span>
-            </a>
-            @can('viewAny', App\Models\User::class)
-                <a href="{{ route('users.index') }}" class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
-                    <i class="bi bi-people-fill"></i>
-                    <span>User Management</span>
-                </a>
-            @endcan
-            @if(Auth::check() && Auth::user()->isSuperAdmin())
-                <a href="{{ route('roles-permissions.index') }}" class="nav-link {{ request()->routeIs('roles-permissions.*') ? 'active' : '' }}">
-                    <i class="bi bi-shield-lock-fill"></i>
-                    <span>Roles &amp; Permissions</span>
-                    <span class="badge bg-danger ms-auto" style="font-size: 0.62rem; padding: 2px 6px;">Super Admin</span>
+            @if($authUser && $authUser->canAccessMenu('view-dashboard'))
+                <div class="nav-section-title">Core Treasury</div>
+                <a href="{{ route('dashboard') }}" class="nav-link {{ request()->routeIs('dashboard') || request()->is('/') ? 'active' : '' }}">
+                    <i class="bi bi-speedometer2"></i>
+                    <span>Dashboard</span>
                 </a>
             @endif
-            <a href="{{ route('dashboard') }}#approvals-section" class="nav-link">
-                <i class="bi bi-shield-check"></i>
-                <span>Approval Workflow</span>
-            </a>
-            <a href="{{ route('dashboard') }}#recent-activities-section" class="nav-link">
-                <i class="bi bi-clock-history"></i>
-                <span>Audit &amp; Activity Trail</span>
-            </a>
+
+            @if($canSeeBudgetMenu)
+                <div class="nav-section-title">Budget Management</div>
+                @if($authUser->canAccessMenu('view-budget-votes'))
+                    <a href="{{ route('budget-votes.index') }}" class="nav-link {{ request()->routeIs('budget-votes.*') ? 'active' : '' }}">
+                        <i class="bi bi-journal-bookmark"></i>
+                        <span>Votes & Allocations</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('manage-budget-classifications'))
+                    <a href="{{ route('budget-classifications.index') }}" class="nav-link {{ request()->routeIs('budget-classifications.*') || request()->routeIs('sub-projects.*') ? 'active' : '' }}">
+                        <i class="bi bi-diagram-3"></i>
+                        <span>Vote Classifications</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-grant-allocations'))
+                    <a href="{{ route('grant-allocations.index') }}" class="nav-link {{ request()->routeIs('grant-allocations.*') ? 'active' : '' }}">
+                        <i class="bi bi-wallet2"></i>
+                        <span>Grant Allocations (Start of FY)</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-budget-allocations'))
+                    <a href="{{ route('budget-allocations.index') }}" class="nav-link {{ request()->routeIs('budget-allocations.*') ? 'active' : '' }}">
+                        <i class="bi bi-calendar-check"></i>
+                        <span>Annual Vote Allocations</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-supplementary-allocations'))
+                    <a href="{{ route('supplementary-allocations.index') }}" class="nav-link {{ request()->routeIs('supplementary-allocations.*') ? 'active' : '' }}">
+                        <i class="bi bi-file-earmark-plus"></i>
+                        <span>Supplementary Allocations</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-allocation-distributions'))
+                    <a href="{{ route('allocation-distributions.index') }}" class="nav-link {{ request()->routeIs('allocation-distributions.*') ? 'active' : '' }}">
+                        <i class="bi bi-diagram-3"></i>
+                        <span>Allocation Distributions</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-allocation-revisions'))
+                    <a href="{{ route('allocation-revisions.index') }}" class="nav-link {{ request()->routeIs('allocation-revisions.*') ? 'active' : '' }}">
+                        <i class="bi bi-pencil-square"></i>
+                        <span>Allocation Revisions</span>
+                    </a>
+                @endif
+            @endif
+
+            @if($canSeeTodMenu)
+                <div class="nav-section-title">TOD Management</div>
+                @if($authUser->canAccessMenu('view-tod-imprests'))
+                    <a href="{{ route('tod-imprests.index') }}" class="nav-link {{ request()->routeIs('tod-imprests.*') ? 'active' : '' }}">
+                        <i class="bi bi-bank2"></i>
+                        <span>Received Imprest from TOD</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('manage-tod-imprest-types'))
+                    <a href="{{ route('tod-imprest-types.index') }}" class="nav-link {{ request()->routeIs('tod-imprest-types.*') ? 'active' : '' }}">
+                        <i class="bi bi-diagram-3"></i>
+                        <span>TOD Imprest Types</span>
+                    </a>
+                @endif
+            @endif
+
+            @if($canSeeImprestMenu)
+                <div class="nav-section-title">Imprest Management</div>
+                @if($authUser->canAccessMenu('view-imprest'))
+                    <a href="{{ route('imprests.index') }}" class="nav-link {{ request()->routeIs('imprests.index', 'imprests.show', 'imprests.voucher') ? 'active' : '' }}">
+                        <i class="bi bi-cash-stack"></i>
+                        <span>Institution Imprests</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('request-imprest'))
+                    <a href="{{ route('imprests.create') }}" class="nav-link {{ request()->routeIs('imprests.create') ? 'active' : '' }}">
+                        <i class="bi bi-plus-circle"></i>
+                        <span>Request Imprest</span>
+                    </a>
+                @endif
+            @endif
+
+            @if($canSeeSettingsMenu)
+                <div class="nav-section-title">Settings</div>
+                @if($authUser->canAccessMenu('manage-imprest-type-settings'))
+                    <a href="{{ route('settings.imprest-types.index') }}" class="nav-link {{ request()->routeIs('settings.imprest-types.*') ? 'active' : '' }}">
+                        <i class="bi bi-sliders"></i>
+                        <span>Imprest Types</span>
+                    </a>
+                @endif
+            @endif
+
+            @if($canSeeGovMenu)
+                <div class="nav-section-title">Governance &amp; Master Data</div>
+                @if($authUser->canAccessMenu('view-institutions'))
+                    <a href="{{ route('institutions.index') }}" class="nav-link {{ request()->routeIs('institutions.*') ? 'active' : '' }}">
+                        <i class="bi bi-buildings"></i>
+                        <span>Provincial Institutions</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-users'))
+                    <a href="{{ route('users.index') }}" class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
+                        <i class="bi bi-people-fill"></i>
+                        <span>User Management</span>
+                    </a>
+                @endif
+                @if($authUser->isSuperAdmin())
+                    <a href="{{ route('roles-permissions.index') }}" class="nav-link {{ request()->routeIs('roles-permissions.*', 'roles.*', 'permissions.*') ? 'active' : '' }}">
+                        <i class="bi bi-shield-lock-fill"></i>
+                        <span>Roles &amp; Permissions</span>
+                        <span class="badge bg-danger ms-auto" style="font-size: 0.62rem; padding: 2px 6px;">Super Admin</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-approval-workflow'))
+                    <a href="{{ route('dashboard') }}#approvals-section" class="nav-link">
+                        <i class="bi bi-shield-check"></i>
+                        <span>Approval Workflow</span>
+                    </a>
+                @endif
+                @if($authUser->canAccessMenu('view-audit-logs'))
+                    <a href="{{ route('dashboard') }}#recent-activities-section" class="nav-link">
+                        <i class="bi bi-clock-history"></i>
+                        <span>Audit &amp; Activity Trail</span>
+                    </a>
+                @endif
+            @endif
 
             <div class="nav-section-title">Session &amp; Security</div>
             <form action="{{ route('logout') }}" method="POST" class="w-100">
                 @csrf
                 <button type="submit" class="nav-link w-100 border-0 bg-transparent text-start text-danger py-2" style="cursor: pointer;">
                     <i class="bi bi-box-arrow-right text-danger"></i>
-                    <span class="text-white">Sign Out / Logout</span>
+                    <span class="text-white">Sign Out</span>
                 </button>
             </form>
         </nav>
@@ -510,7 +602,7 @@
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
                     <button type="submit" class="btn btn-sm btn-danger w-100 d-flex align-items-center justify-content-center gap-2 shadow-sm fw-semibold" style="font-size: 0.8rem; padding: 0.45rem;">
-                        <i class="bi bi-box-arrow-right"></i> Sign Out / Logout
+                        <i class="bi bi-box-arrow-right"></i> Sign Out
                     </button>
                 </form>
             @endauth
@@ -527,7 +619,7 @@
                 </button>
                 <div class="d-none d-md-flex align-items-center gap-2">
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold">
-                        <i class="bi bi-shield-lock me-1"></i> Northern Provincial Council Treasury System
+                        <i class="bi bi-shield-lock me-1"></i> NPC - Treasury Management Information System
                     </span>
                     <span class="badge bg-secondary-subtle text-secondary px-3 py-2">
                         Official Government Portal
@@ -579,17 +671,47 @@
                         <i class="bi bi-plus-circle"></i> New Entry
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.82rem;">
-                        <li><a class="dropdown-item" href="{{ route('tod-imprests.create') }}"><i class="bi bi-bank2 me-2 text-primary"></i><strong>Requisition to TOD</strong></a></li>
-                        <li><a class="dropdown-item" href="{{ route('tod-imprest-types.create') }}"><i class="bi bi-tag-fill me-2 text-primary"></i>New TOD Imprest Type</li>
-                        <li><a class="dropdown-item" href="{{ route('imprests.create') }}"><i class="bi bi-cash-coin me-2 text-warning"></i><strong>Institution Imprest Request</strong></a></li>
+                        @if($authUser && $authUser->canAccessMenu('view-tod-imprests'))
+                            <li><a class="dropdown-item" href="{{ route('tod-imprests.create') }}"><i class="bi bi-bank2 me-2 text-primary"></i><strong>Received Imprest from TOD</strong></a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('manage-tod-imprest-types'))
+                            <li><a class="dropdown-item" href="{{ route('tod-imprest-types.create') }}"><i class="bi bi-tag-fill me-2 text-primary"></i>New TOD Imprest Type</a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('request-imprest'))
+                            <li><a class="dropdown-item" href="{{ route('imprests.create') }}"><i class="bi bi-cash-coin me-2 text-warning"></i><strong>Institution Imprest Request</strong></a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('manage-imprest-type-settings'))
+                            <li><a class="dropdown-item" href="{{ route('settings.imprest-types.index') }}"><i class="bi bi-sliders me-2 text-primary"></i>Imprest Types Settings</a></li>
+                        @endif
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="{{ route('grant-allocations.create') }}"><i class="bi bi-wallet2 me-2 text-primary"></i><strong>Provincial Grant Allocation (Start of FY)</strong></a></li>
-                        <li><a class="dropdown-item" href="{{ route('budget-allocations.create') }}"><i class="bi bi-calendar-plus me-2 text-primary"></i>Annual Vote Budget Allocation</a></li>
-                        <li><a class="dropdown-item" href="{{ route('supplementary-allocations.create') }}"><i class="bi bi-file-earmark-plus me-2 text-success"></i>Supplementary Allocation</a></li>
-                        <li><a class="dropdown-item" href="{{ route('allocation-distributions.create') }}"><i class="bi bi-diagram-3 me-2 text-info"></i>Allocation Distribution</a></li>
-                        <li><a class="dropdown-item" href="{{ route('allocation-revisions.create') }}"><i class="bi bi-pencil-square me-2 text-secondary"></i>Allocation Revision</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="{{ route('institutions.create') }}"><i class="bi bi-building-add me-2 text-danger"></i>Register Institution</a></li>
+                        @if($authUser && $authUser->canAccessMenu('view-budget-votes'))
+                            <li><a class="dropdown-item" href="{{ route('budget-votes.index') }}"><i class="bi bi-journal-bookmark me-2 text-primary"></i>Provincial Budget Votes</a></li>
+                        @endif
+                        @if($authUser && ($authUser->isSuperAdmin() || $authUser->isTreasuryUser()))
+                            <li><a class="dropdown-item" href="{{ route('budget-votes.import') }}"><i class="bi bi-file-earmark-excel me-2 text-success"></i>Import Budget Allocations</a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('manage-budget-classifications'))
+                            <li><a class="dropdown-item" href="{{ route('budget-classifications.index') }}"><i class="bi bi-diagram-3 me-2 text-info"></i>Budget Classifications</a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('view-grant-allocations'))
+                            <li><a class="dropdown-item" href="{{ route('grant-allocations.create') }}"><i class="bi bi-wallet2 me-2 text-primary"></i><strong>Provincial Grant Allocation (Start of FY)</strong></a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('manage-budget-allocations'))
+                            <li><a class="dropdown-item" href="{{ route('budget-allocations.create') }}"><i class="bi bi-calendar-plus me-2 text-primary"></i>Annual Vote Budget Allocation</a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('manage-supplementary-allocations'))
+                            <li><a class="dropdown-item" href="{{ route('supplementary-allocations.create') }}"><i class="bi bi-file-earmark-plus me-2 text-success"></i>Supplementary Allocation</a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('manage-allocation-distributions'))
+                            <li><a class="dropdown-item" href="{{ route('allocation-distributions.create') }}"><i class="bi bi-diagram-3 me-2 text-info"></i>Allocation Distribution</a></li>
+                        @endif
+                        @if($authUser && $authUser->canAccessMenu('manage-allocation-revisions'))
+                            <li><a class="dropdown-item" href="{{ route('allocation-revisions.create') }}"><i class="bi bi-pencil-square me-2 text-secondary"></i>Allocation Revision</a></li>
+                        @endif
+                        @if($authUser && ($authUser->isSuperAdmin() || $authUser->isTreasuryAdmin()))
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ route('institutions.create') }}"><i class="bi bi-building-add me-2 text-danger"></i>Register Institution</a></li>
+                        @endif
                         @can('create', App\Models\User::class)
                             <li><a class="dropdown-item" href="{{ route('users.create') }}"><i class="bi bi-person-plus-fill me-2 text-info"></i>Register User</a></li>
                         @endcan
