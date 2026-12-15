@@ -263,6 +263,26 @@
                             <!-- Imprest Category / Sub-Project -->
                             <td>
                                 @php
+                                    $recurrentItemLabels = collect();
+                                    if ($req->request_type === 'recurrent' && $req->items->isNotEmpty()) {
+                                        $recurrentItemLabels = $req->items->map(function ($it) {
+                                            $raw = trim((string) ($it->item_name ?: ($it->setting?->name ?? '')));
+                                            if ($raw === '') {
+                                                return null;
+                                            }
+                                            if (preg_match('/^PE\b/i', $raw) || stripos($raw, 'personal emolument') !== false) {
+                                                return 'PE';
+                                            }
+                                            if (preg_match('/^ORE\b/i', $raw) || stripos($raw, 'other recurrent') !== false) {
+                                                return 'ORE';
+                                            }
+                                            if (stripos($raw, 'maint') !== false) {
+                                                return 'Maint';
+                                            }
+                                            return \Illuminate\Support\Str::limit($raw, 22);
+                                        })->filter()->unique()->values();
+                                    }
+
                                     $itemSubProjects = $req->items
                                         ->map(fn($it) => $it->subProject ?? $it->setting?->subProject)
                                         ->filter()
@@ -272,7 +292,15 @@
                                     <span class="badge {{ $req->request_type_badge_class }} px-2 py-1" style="font-size: 0.74rem;">
                                         {{ $req->request_type_label }}
                                     </span>
-                                    @if($itemSubProjects->isNotEmpty())
+                                    @if($req->request_type === 'recurrent' && $recurrentItemLabels->isNotEmpty())
+                                        <div class="mt-1 d-flex flex-wrap gap-1">
+                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"
+                                                  style="font-size: 0.68rem;"
+                                                  title="{{ $req->items->pluck('item_name')->filter()->implode(', ') }}">
+                                                {{ $recurrentItemLabels->implode(' / ') }}
+                                            </span>
+                                        </div>
+                                    @elseif($itemSubProjects->isNotEmpty())
                                         <div class="mt-1 d-flex flex-wrap gap-1">
                                             @foreach($itemSubProjects as $isp)
                                                 <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.68rem;">
@@ -354,6 +382,15 @@
                                        title="View Full Workflow & Details">
                                         <i class="bi bi-eye"></i> Details
                                     </a>
+
+                                    @if($req->isCertifiedOrBeyond())
+                                        <a href="{{ route('imprests.print', $req) }}"
+                                           target="_blank"
+                                           class="btn btn-sm btn-outline-dark"
+                                           title="Print / Save Certified Imprest Request as PDF">
+                                            <i class="bi bi-file-earmark-pdf"></i>
+                                        </a>
+                                    @endif
 
                                     @if($req->isSubmitted() && ($user->isInstituteAdmin() || $user->isTreasuryAdmin()))
                                         <a href="{{ route('imprests.show', $req) }}#certify-section" 

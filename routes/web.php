@@ -116,6 +116,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('imprests.issue');
     Route::post('imprests/{imprest}/reject', [InstitutionImprestRequestController::class, 'reject'])
         ->name('imprests.reject');
+    Route::get('imprests/{imprest}/print', [InstitutionImprestRequestController::class, 'printRequest'])
+        ->name('imprests.print');
     Route::get('imprests/{imprest}/voucher', [InstitutionImprestRequestController::class, 'voucher'])
         ->name('imprests.voucher');
 

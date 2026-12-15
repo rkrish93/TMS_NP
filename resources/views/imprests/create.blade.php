@@ -29,7 +29,7 @@
             </h4>
 
         </div>
-      
+
     </div>
 
     <!-- Error Alert -->
@@ -61,7 +61,7 @@
                 </div>
                 <div>
                     <h6 class="fw-bold text-dark mb-0">Imprest Request Details</h6>
-                    <small class="text-muted">Select institution, financial period, and Imprest Request Type</small>
+                    <small class="text-muted">Select Month and Imprest Request Type</small>
                 </div>
             </div>
 
@@ -150,7 +150,7 @@
         <div id="selectTypePrompt" class="gov-card p-5 text-center text-muted mb-4">
             <i class="bi bi-ui-checks-grid fs-1 d-block mb-2 text-primary opacity-75"></i>
             <h6 class="fw-bold text-dark">Select an Imprest Request Type Above</h6>
-            <p class="small mb-0">Choose an available Imprest Request Type above to load your institution's allocated items, check live available balances, and add your requested imprest items.</p>
+            <p class="small mb-0">Choose an available Imprest Request Type above to load your institution's allocated items, check live allocation balances, and add your requested imprest items.</p>
         </div>
 
         <!-- Step 2B: Dynamic Request Items Container -->
@@ -167,7 +167,7 @@
                         <small class="text-muted">Click the <strong>+</strong> button to add multiple items under this request</small>
                     </div>
                 </div>
-                
+
             </div>
 
             <!-- Warning if no settings configured for selected category -->
@@ -213,73 +213,254 @@
 </div>
 
 <!-- Summary Confirmation Modal (Shown BEFORE storing!) -->
-<div class="modal fade" id="imprestSummaryModal" tabindex="-1" aria-labelledby="imprestSummaryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-primary text-white">
-                <div>
-                    <h5 class="modal-title fw-bold mb-0" id="imprestSummaryModalLabel">
-                        <i class="bi bi-clipboard-check-fill me-2"></i>Imprest Request Summary &mdash; Review Before Submission
-                    </h5>
-                    <small class="opacity-75">Please verify all entered items, balances, and amounts before submitting for certification.</small>
+<style>
+    .imprest-summary-modal .modal-dialog {
+        max-width: 920px;
+    }
+    .imprest-summary-modal .modal-content {
+        border: 0;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(7, 23, 38, 0.28);
+    }
+    .imprest-summary-modal .summary-header {
+        background: linear-gradient(135deg, var(--npc-primary, #0e2942) 0%, var(--npc-primary-light, #163e63) 100%);
+        border-bottom: 3px solid var(--npc-accent, #c69214);
+        padding: 1.25rem 1.5rem;
+    }
+    .imprest-summary-modal .summary-header-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, var(--npc-accent, #c69214) 0%, #9b700c 100%);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+        box-shadow: 0 4px 12px rgba(198, 146, 20, 0.35);
+    }
+    .imprest-summary-modal .summary-overline {
+        font-size: 0.68rem;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: var(--npc-accent-light, #e8b84b);
+        font-weight: 700;
+    }
+    .imprest-summary-modal .summary-meta-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+    }
+    .imprest-summary-modal .summary-meta-label {
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.65px;
+        color: #64748b;
+        font-weight: 700;
+        margin-bottom: 0.25rem;
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .imprest-summary-modal .summary-type-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        background: #eaf1f8;
+        color: var(--npc-primary, #0e2942);
+        border: 1px solid #c5d8eb;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+    }
+    .imprest-summary-modal .summary-table-wrap {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #ffffff;
+    }
+    .imprest-summary-modal .summary-table thead th {
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid #cbd5e1;
+        white-space: nowrap;
+    }
+    .imprest-summary-modal .summary-table tbody td {
+        padding: 0.85rem 1rem;
+        vertical-align: middle;
+        border-color: #f1f5f9;
+        font-size: 0.86rem;
+    }
+    .imprest-summary-modal .summary-table tbody tr:hover {
+        background-color: #fafcff;
+    }
+    .imprest-summary-modal .summary-row-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 0.76rem;
+        font-weight: 700;
+    }
+    .imprest-summary-modal .summary-amount {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .imprest-summary-modal .summary-table tfoot td {
+        background: #f8fafc;
+        border-top: 2px solid #cbd5e1;
+        padding: 0.9rem 1rem;
+    }
+    .imprest-summary-modal .summary-attestation {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-left: 3px solid var(--npc-primary, #0e2942);
+        border-radius: 8px;
+        padding: 0.7rem 0.95rem;
+        font-size: 0.8rem;
+        color: #475569;
+    }
+    .imprest-summary-modal .btn-confirm-submit {
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
+        border: 0;
+        color: #ffffff;
+        box-shadow: 0 6px 16px rgba(4, 120, 87, 0.25);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .imprest-summary-modal .btn-confirm-submit:hover {
+        background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+        color: #ffffff;
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(4, 120, 87, 0.32);
+    }
+    @media (min-width: 768px) {
+        .imprest-summary-modal .summary-meta-divider {
+            border-right: 1px solid #e2e8f0;
+        }
+    }
+</style>
+
+<div class="modal fade imprest-summary-modal" id="imprestSummaryModal" tabindex="-1" aria-labelledby="imprestSummaryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <!-- Official Navy Header -->
+            <div class="modal-header summary-header text-white align-items-start">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="summary-header-icon">
+                        <i class="bi bi-clipboard2-check-fill"></i>
+                    </div>
+                    <div>
+                        <div class="summary-overline">Stage 1 &bull; Pre-Submission Verification</div>
+                        <h5 class="modal-title fw-bold mb-1 text-white" id="imprestSummaryModalLabel">
+                            Imprest Request Summary
+                        </h5>
+                        <p class="mb-0 small" style="color: rgba(255, 255, 255, 0.78); font-size: 0.8rem;">
+                            Review all details, allocation balances, and requested amounts before forwarding for certification.
+                        </p>
+                    </div>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white mt-1" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
             <div class="modal-body p-4">
-                <!-- Header Meta Summary -->
-                <div class="row g-2 mb-3 p-3 rounded-3 bg-light border" style="font-size: 0.84rem;">
-                    <div class="col-md-5">
-                        <span class="text-muted d-block small">Institution:</span>
-                        <strong class="text-dark" id="summaryInstitution">-</strong>
-                    </div>
-                    <div class="col-md-4">
-                        <span class="text-muted d-block small">Period:</span>
-                        <strong class="text-dark" id="summaryPeriod">-</strong>
-                    </div>
-                    <div class="col-md-3">
-                        <span class="text-muted d-block small">Request Type:</span>
-                        <span class="badge bg-primary px-2 py-1" id="summaryRequestType">-</span>
+                <!-- Structured Metadata Strip -->
+                <div class="summary-meta-card p-3 mb-4">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-6 summary-meta-divider">
+                            <div class="summary-meta-label">
+                                <i class="bi bi-building text-secondary"></i> Provincial Institution
+                            </div>
+                            <div class="fw-bold text-dark" style="font-size: 0.92rem;" id="summaryInstitution">-</div>
+                        </div>
+                        <div class="col-md-3 summary-meta-divider">
+                            <div class="summary-meta-label">
+                                <i class="bi bi-calendar3 text-secondary"></i> Imprest Period
+                            </div>
+                            <div class="fw-semibold text-dark" style="font-size: 0.9rem;" id="summaryPeriod">-</div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="summary-meta-label">
+                                <i class="bi bi-layers text-secondary"></i> Request Type
+                            </div>
+                            <span class="summary-type-pill" id="summaryRequestType">-</span>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Excess Warning (if any item exceeds available balance) -->
-                <div id="summaryBalanceWarning" class="alert alert-warning py-2 px-3 small d-none mb-3">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                    <strong>Note:</strong> One or more requested amounts exceed the currently displayed available balance. Treasury will review during verification.
+                <!-- Excess Warning (if any item exceeds allocation balance) -->
+                <div id="summaryBalanceWarning" class="alert alert-warning border-0 border-start border-4 border-warning py-2 px-3 small d-none mb-3">
+                    <div class="d-flex align-items-start gap-2">
+                        <i class="bi bi-exclamation-triangle-fill text-warning mt-1"></i>
+                        <div>
+                            <strong class="text-dark">Allocation Balance Advisory:</strong>
+                            One or more requested amounts exceed the currently displayed allocation balance. Treasury will review during verification.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section Label -->
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-uppercase fw-bold text-muted" style="font-size: 0.72rem; letter-spacing: 0.7px;">
+                        <i class="bi bi-list-check me-1"></i>Itemized Request Breakdown
+                    </span>
+                    <span class="badge rounded-pill bg-light text-secondary border fw-semibold" id="summaryItemCountBadge">0 Items</span>
                 </div>
 
                 <!-- Itemized Summary Table -->
-                <div class="table-responsive border rounded">
-                    <table class="table table-sm align-middle mb-0" style="font-size: 0.84rem;">
-                        <thead class="table-light text-muted text-uppercase" style="font-size: 0.72rem;">
+                <div class="table-responsive summary-table-wrap mb-3">
+                    <table class="table summary-table mb-0">
+                        <thead>
                             <tr>
-                                <th class="ps-3" style="width: 40px;">#</th>
+                                <th class="text-center" style="width: 52px;">#</th>
                                 <th>Imprest Item</th>
-                                <th class="text-end" style="width: 155px;">Available Balance</th>
-                                <th class="text-end" style="width: 155px;">Requested Amount</th>
-                                <th>Remarks</th>
+                                <th class="text-end">Allocation Balance</th>
+                                <th class="text-end">Requested Amount</th>
+                                <th class="ps-4" style="min-width: 170px;">Remarks</th>
                             </tr>
                         </thead>
                         <tbody id="summaryTableBody">
                             <!-- Filled dynamically by JS -->
                         </tbody>
-                        <tfoot class="table-light border-top">
+                        <tfoot>
                             <tr>
-                                <td colspan="3" class="text-end fw-bold text-dark text-uppercase py-2">Total Requested Imprest:</td>
-                                <td class="text-end fw-bold font-monospace fs-6 text-success py-2" id="summaryGrandTotal">LKR 0.00</td>
+                                <td colspan="3" class="text-end">
+                                    <span class="text-uppercase fw-bold text-secondary" style="font-size: 0.75rem; letter-spacing: 0.6px;">
+                                        Total Requested Imprest
+                                    </span>
+                                </td>
+                                <td class="text-end font-monospace fw-bold fs-5 summary-amount" style="color: #047857;" id="summaryGrandTotal">LKR 0.00</td>
                                 <td></td>
                             </tr>
                         </tfoot>
                     </table>
                 </div>
+
+                <!-- Pre-submission Notice -->
+                <div class="summary-attestation d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-check fs-5 flex-shrink-0" style="color: var(--npc-primary, #0e2942);"></i>
+                    <span>
+                        By confirming, this imprest request will be logged and routed to <strong>Stage 2 (Institution Certification)</strong> for official review.
+                    </span>
+                </div>
             </div>
 
-            <div class="modal-footer bg-light d-flex justify-content-between">
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+            <div class="modal-footer bg-light px-4 py-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <button type="button" class="btn btn-outline-secondary px-3 fw-medium" data-bs-dismiss="modal">
                     <i class="bi bi-arrow-left me-1"></i> Go Back &amp; Edit
                 </button>
-                <button type="button" id="confirmSubmitBtn" class="btn btn-success px-4 fw-bold">
+                <button type="button" id="confirmSubmitBtn" class="btn btn-confirm-submit px-4 py-2 fw-semibold">
                     <i class="bi bi-check2-circle me-1"></i> Confirm &amp; Submit for Certification
                 </button>
             </div>
@@ -328,6 +509,69 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    function parseAmount(val) {
+        if (val === null || val === undefined) return NaN;
+        const cleaned = String(val).replace(/,/g, '').trim();
+        if (cleaned === '' || cleaned === '.') return NaN;
+        return parseFloat(cleaned);
+    }
+
+    function formatAmountInputValue(rawStr, padDecimals = false) {
+        const cleaned = String(rawStr ?? '').replace(/[^\d.]/g, '');
+        if (!cleaned) {
+            return { formatted: '', raw: '' };
+        }
+
+        const firstDot = cleaned.indexOf('.');
+        let intPart = firstDot === -1 ? cleaned : cleaned.slice(0, firstDot);
+        const decPart = firstDot === -1 ? null : cleaned.slice(firstDot + 1).replace(/\./g, '').slice(0, 2);
+
+        if (intPart === '' && decPart !== null) {
+            intPart = '0';
+        } else {
+            intPart = intPart.replace(/^0+(?=\d)/, '');
+        }
+
+        const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+        if (padDecimals) {
+            const num = parseFloat(`${intPart}.${decPart ?? '00'}`);
+            if (isNaN(num)) {
+                return { formatted: '', raw: '' };
+            }
+            const fixed = num.toFixed(2);
+            const [fInt, fDec] = fixed.split('.');
+            return {
+                formatted: `${fInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fDec}`,
+                raw: fixed
+            };
+        }
+
+        if (decPart !== null) {
+            return {
+                formatted: `${formattedInt}.${decPart}`,
+                raw: decPart === '' ? intPart : `${intPart}.${decPart}`
+            };
+        }
+
+        return {
+            formatted: formattedInt,
+            raw: intPart
+        };
+    }
+
+    function syncAmountValidity(displayInput, rawInput) {
+        if (!displayInput || !rawInput) return;
+        const val = parseAmount(rawInput.value);
+        if (displayInput.value.trim() === '') {
+            displayInput.setCustomValidity('');
+        } else if (isNaN(val) || val < 0.01) {
+            displayInput.setCustomValidity('Please enter an amount of at least 0.01.');
+        } else {
+            displayInput.setCustomValidity('');
+        }
+    }
+
     function recalculateGrandTotal() {
         const rows = itemsContainer.querySelectorAll('.request-item-card');
         let total = 0;
@@ -335,8 +579,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const numBadge = row.querySelector('.row-index-badge');
             if (numBadge) numBadge.textContent = '#' + (idx + 1);
 
+            const amtRawInput = row.querySelector('.item-requested-amount-raw');
             const amtInput = row.querySelector('.item-requested-amount');
-            const val = parseFloat(amtInput?.value);
+            const val = parseAmount(amtRawInput?.value || amtInput?.value);
             if (!isNaN(val) && val > 0) {
                 total += val;
             }
@@ -356,14 +601,19 @@ document.addEventListener('DOMContentLoaded', function () {
         const fyId = fySelect?.value;
         const availDisplay = row.querySelector('.item-available-balance');
         const availHidden = row.querySelector('.item-available-raw');
+        const receivedDisplay = row.querySelector('.item-received-imprest');
+        const receivedHidden = row.querySelector('.item-received-imprest-raw');
 
         if (!settingId || !instId || !fyId) {
             availDisplay.value = 'LKR 0.00';
             availHidden.value = '0';
+            if (receivedDisplay) receivedDisplay.value = 'LKR 0.00';
+            if (receivedHidden) receivedHidden.value = '0';
             return;
         }
 
         availDisplay.value = 'Checking...';
+        if (receivedDisplay) receivedDisplay.value = 'Checking...';
 
         const url = `${apiAvailabilityUrl}?institution_id=${encodeURIComponent(instId)}&financial_year_id=${encodeURIComponent(fyId)}&imprest_type_setting_id=${encodeURIComponent(settingId)}`;
 
@@ -374,7 +624,14 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .then(data => {
                 const bal = parseFloat(data.available_balance || 0);
+                const received = parseFloat(data.total_received_imprest || 0);
                 availHidden.value = bal;
+                if (receivedHidden) receivedHidden.value = received;
+                if (receivedDisplay) {
+                    receivedDisplay.value = data.formatted_received_imprest !== undefined
+                        ? 'LKR ' + data.formatted_received_imprest
+                        : formatLkr(received);
+                }
                 if (data.is_line_ministry && bal === 0) {
                     availDisplay.value = 'Line Ministry Fund (LKR 0.00)';
                 } else {
@@ -384,6 +641,8 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(() => {
                 availDisplay.value = 'LKR 0.00';
                 availHidden.value = '0';
+                if (receivedDisplay) receivedDisplay.value = 'LKR 0.00';
+                if (receivedHidden) receivedHidden.value = '0';
             });
     }
 
@@ -397,13 +656,51 @@ document.addEventListener('DOMContentLoaded', function () {
         return html;
     }
 
+    function syncDuplicateItemOptions() {
+        const selects = Array.from(itemsContainer.querySelectorAll('.item-setting-select'));
+
+        selects.forEach(sel => {
+            sel.setCustomValidity('');
+            const selectedInOthers = new Set(
+                selects
+                    .filter(other => other !== sel && other.value !== '')
+                    .map(other => String(other.value))
+            );
+
+            Array.from(sel.options).forEach(opt => {
+                if (!opt.value) return;
+                if (!opt.dataset.originalLabel) {
+                    opt.dataset.originalLabel = opt.textContent;
+                }
+                const isUsedElsewhere = selectedInOthers.has(String(opt.value));
+                opt.disabled = isUsedElsewhere;
+                opt.textContent = isUsedElsewhere
+                    ? `${opt.dataset.originalLabel} (Already selected)`
+                    : opt.dataset.originalLabel;
+            });
+        });
+
+        const category = requestTypeSelect.value;
+        const availableCount = (settingsByCategory[category] || []).length;
+        const limitReached = availableCount === 0 || selects.length >= availableCount;
+        [addBtn, addBottomBtn].forEach(btn => {
+            if (!btn) return;
+            btn.disabled = limitReached;
+            btn.title = limitReached && availableCount > 0
+                ? 'All available imprest items have been added'
+                : '';
+        });
+    }
+
     function addItemRow(category, preset = {}) {
         const idx = rowCounter++;
         const card = document.createElement('div');
         card.className = 'request-item-card p-3 rounded-3 border bg-light bg-opacity-50';
 
         const optionsHtml = buildSettingOptionsHtml(category, preset.imprest_type_setting_id || '');
-        const amtVal = preset.requested_amount !== undefined && preset.requested_amount !== null ? preset.requested_amount : '';
+        const presetAmt = preset.requested_amount !== undefined && preset.requested_amount !== null && preset.requested_amount !== ''
+            ? formatAmountInputValue(preset.requested_amount, true)
+            : { formatted: '', raw: '' };
         const remVal = preset.remarks !== undefined && preset.remarks !== null ? preset.remarks : '';
 
         card.innerHTML = `
@@ -414,7 +711,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 </button>
             </div>
             <div class="row g-3">
-                <div class="col-md-5">
+                <div class="col-lg-3 col-md-6">
                     <label class="form-label small fw-bold text-dark mb-1">
                         Select ${categoryLabels[category] || 'Imprest'} Item <span class="text-danger">*</span>
                     </label>
@@ -422,25 +719,35 @@ document.addEventListener('DOMContentLoaded', function () {
                         ${optionsHtml}
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-lg-3 col-md-6">
                     <label class="form-label small fw-bold text-dark mb-1">
-                        Available Balance (LKR)
+                        Allocation Balance (LKR) <i class="bi bi-lock-fill text-muted ms-1" title="Read-only Allocation Balance"></i>
                     </label>
                     <input type="hidden" class="item-available-raw" value="0">
-                    <input type="text" class="form-control form-control-sm font-monospace fw-bold text-primary bg-white item-available-balance" value="LKR 0.00" readonly>
+                    <input type="text" class="form-control form-control-sm font-monospace fw-bold text-primary bg-light item-available-balance" value="LKR 0.00" readonly disabled tabindex="-1" style="cursor: not-allowed;">
                 </div>
-                <div class="col-md-4">
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label small fw-bold text-dark mb-1">
+                        Total Received Imprest (LKR) <i class="bi bi-lock-fill text-muted ms-1" title="Total Issued / Received Imprest"></i>
+                    </label>
+                    <input type="hidden" class="item-received-imprest-raw" value="0">
+                    <input type="text" class="form-control form-control-sm font-monospace fw-bold bg-light item-received-imprest" value="LKR 0.00" readonly disabled tabindex="-1" style="color: #0e2942; cursor: not-allowed;">
+                </div>
+                <div class="col-lg-3 col-md-6">
                     <label class="form-label small fw-bold text-dark mb-1">
                         Request Amount (LKR) <span class="text-danger">*</span>
                     </label>
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-white fw-bold">LKR</span>
-                        <input type="number"
-                               step="0.01"
-                               min="0.01"
+                        <input type="hidden"
                                name="items[${idx}][requested_amount]"
+                               class="item-requested-amount-raw"
+                               value="${presetAmt.raw}">
+                        <input type="text"
+                               inputmode="decimal"
+                               autocomplete="off"
                                class="form-control font-monospace fw-bold text-success text-end item-requested-amount"
-                               value="${amtVal}"
+                               value="${presetAmt.formatted}"
                                placeholder="0.00"
                                required>
                     </div>
@@ -461,18 +768,78 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const settingSelect = card.querySelector('.item-setting-select');
         const amtInput = card.querySelector('.item-requested-amount');
+        const amtRawInput = card.querySelector('.item-requested-amount-raw');
         const removeBtn = card.querySelector('.remove-row-btn');
 
         settingSelect.addEventListener('change', function () {
+            const val = this.value;
+            if (val) {
+                const isDuplicate = Array.from(itemsContainer.querySelectorAll('.item-setting-select'))
+                    .some(other => other !== this && String(other.value) === String(val));
+                if (isDuplicate) {
+                    this.value = '';
+                    syncDuplicateItemOptions();
+                    fetchRowAvailability(card);
+                    this.setCustomValidity('The same imprest item cannot be selected more than once.');
+                    this.reportValidity();
+                    return;
+                }
+            }
+            syncDuplicateItemOptions();
             fetchRowAvailability(card);
         });
 
-        amtInput.addEventListener('input', recalculateGrandTotal);
+        amtInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Backspace' && this.selectionStart === this.selectionEnd && this.selectionStart > 0) {
+                if (this.value[this.selectionStart - 1] === ',') {
+                    this.setSelectionRange(this.selectionStart - 1, this.selectionStart - 1);
+                }
+            }
+        });
+
+        amtInput.addEventListener('input', function () {
+            const cursorPos = this.selectionStart ?? this.value.length;
+            const beforeCursor = this.value.slice(0, cursorPos);
+            const hadLeadingDot = /^\s*\./.test(beforeCursor);
+            const significantBefore = beforeCursor.replace(/[^\d.]/g, '').length + (hadLeadingDot ? 1 : 0);
+
+            const { formatted, raw } = formatAmountInputValue(this.value, false);
+            this.value = formatted;
+            amtRawInput.value = raw;
+
+            let newPos = 0;
+            let seen = 0;
+            while (newPos < formatted.length && seen < significantBefore) {
+                if (/[\d.]/.test(formatted[newPos])) {
+                    seen++;
+                }
+                newPos++;
+            }
+            this.setSelectionRange(newPos, newPos);
+
+            syncAmountValidity(this, amtRawInput);
+            recalculateGrandTotal();
+        });
+
+        amtInput.addEventListener('blur', function () {
+            if (this.value.trim() === '') {
+                amtRawInput.value = '';
+                syncAmountValidity(this, amtRawInput);
+                recalculateGrandTotal();
+                return;
+            }
+            const { formatted, raw } = formatAmountInputValue(this.value, true);
+            this.value = formatted;
+            amtRawInput.value = raw;
+            syncAmountValidity(this, amtRawInput);
+            recalculateGrandTotal();
+        });
 
         removeBtn.addEventListener('click', function () {
             if (itemsContainer.querySelectorAll('.request-item-card').length > 1) {
                 card.remove();
                 recalculateGrandTotal();
+                syncDuplicateItemOptions();
             }
         });
 
@@ -481,6 +848,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         recalculateGrandTotal();
+        syncDuplicateItemOptions();
     }
 
     function renderCategorySection(category, presetItems = []) {
@@ -573,30 +941,58 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (addBtn) {
         addBtn.addEventListener('click', function () {
-            if (requestTypeSelect.value) {
-                addItemRow(requestTypeSelect.value);
+            const category = requestTypeSelect.value;
+            const availableCount = (settingsByCategory[category] || []).length;
+            const currentCount = itemsContainer.querySelectorAll('.request-item-card').length;
+            if (category && currentCount < availableCount) {
+                addItemRow(category);
             }
         });
     }
 
     if (addBottomBtn) {
         addBottomBtn.addEventListener('click', function () {
-            if (requestTypeSelect.value) {
-                addItemRow(requestTypeSelect.value);
+            const category = requestTypeSelect.value;
+            const availableCount = (settingsByCategory[category] || []).length;
+            const currentCount = itemsContainer.querySelectorAll('.request-item-card').length;
+            if (category && currentCount < availableCount) {
+                addItemRow(category);
             }
         });
     }
 
     // Open Summary Modal before actually submitting!
     openSummaryBtn.addEventListener('click', function () {
+        const rows = itemsContainer.querySelectorAll('.request-item-card');
+        rows.forEach(row => {
+            row.querySelector('.item-setting-select')?.setCustomValidity('');
+            syncAmountValidity(
+                row.querySelector('.item-requested-amount'),
+                row.querySelector('.item-requested-amount-raw')
+            );
+        });
+
         if (!form.reportValidity()) {
             return;
         }
 
-        const rows = itemsContainer.querySelectorAll('.request-item-card');
         if (rows.length === 0) {
             alert('Please add at least one imprest item.');
             return;
+        }
+
+        const seenIds = new Set();
+        for (const row of rows) {
+            const sel = row.querySelector('.item-setting-select');
+            const val = sel?.value;
+            if (val) {
+                if (seenIds.has(val)) {
+                    sel.setCustomValidity('The same imprest item cannot be selected more than once.');
+                    sel.reportValidity();
+                    return;
+                }
+                seenIds.add(val);
+            }
         }
 
         // Populate Modal Header Metadata
@@ -617,6 +1013,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const reqType = requestTypeSelect.value;
         document.getElementById('summaryRequestType').textContent = categoryLabels[reqType] || reqType;
 
+        const itemCountBadge = document.getElementById('summaryItemCountBadge');
+        if (itemCountBadge) {
+            itemCountBadge.textContent = `${rows.length} ${rows.length === 1 ? 'Item' : 'Items'}`;
+        }
+
+        const escapeHtml = (str) => String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
         // Populate Itemized Summary Table
         const tbody = document.getElementById('summaryTableBody');
         tbody.innerHTML = '';
@@ -626,24 +1034,36 @@ document.addEventListener('DOMContentLoaded', function () {
 
         rows.forEach((row, idx) => {
             const sel = row.querySelector('.item-setting-select');
-            const itemName = sel.options[sel.selectedIndex]?.text || '-';
+            const selectedOption = sel.options[sel.selectedIndex];
+            const itemName = selectedOption?.dataset?.originalLabel || selectedOption?.text || '-';
             const availText = row.querySelector('.item-available-balance')?.value || 'LKR 0.00';
             const availRaw = parseFloat(row.querySelector('.item-available-raw')?.value || '0');
-            const reqAmt = parseFloat(row.querySelector('.item-requested-amount')?.value || '0');
-            const remarks = row.querySelector('.item-remarks')?.value?.trim() || '-';
+            const reqAmt = parseAmount(
+                row.querySelector('.item-requested-amount-raw')?.value ||
+                row.querySelector('.item-requested-amount')?.value
+            ) || 0;
+            const remarks = row.querySelector('.item-remarks')?.value?.trim() || '';
 
             grandTotal += reqAmt;
-            if (reqType !== 'line_ministry' && reqAmt > availRaw) {
+            const isRowExcess = reqType !== 'line_ministry' && reqAmt > availRaw;
+            if (isRowExcess) {
                 hasExcess = true;
             }
 
             const tr = document.createElement('tr');
+            if (isRowExcess) {
+                tr.classList.add('table-warning');
+            }
             tr.innerHTML = `
-                <td class="ps-3 text-muted fw-semibold">${idx + 1}</td>
-                <td class="fw-semibold text-dark">${itemName}</td>
-                <td class="text-end font-monospace text-primary">${availText}</td>
-                <td class="text-end font-monospace fw-bold text-success">${formatLkr(reqAmt)}</td>
-                <td class="text-muted small">${remarks}</td>
+                <td class="text-center">
+                    <span class="summary-row-num">${idx + 1}</span>
+                </td>
+                <td class="fw-semibold text-dark">${escapeHtml(itemName)}</td>
+                <td class="text-end font-monospace summary-amount" style="color: #1e40af;">${escapeHtml(availText)}</td>
+                <td class="text-end font-monospace fw-bold summary-amount" style="color: ${isRowExcess ? '#b45309' : '#047857'};">
+                    ${isRowExcess ? '<i class="bi bi-exclamation-circle-fill me-1" title="Exceeds Allocation Balance"></i>' : ''}${formatLkr(reqAmt)}
+                </td>
+                <td class="ps-4 small ${remarks ? 'text-secondary' : 'text-muted fst-italic'}">${remarks ? escapeHtml(remarks) : 'No remarks'}</td>
             `;
             tbody.appendChild(tr);
         });

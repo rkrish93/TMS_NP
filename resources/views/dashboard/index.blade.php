@@ -77,7 +77,7 @@
                                 HEAD {{ $myInstitution->financial_head_no ?? '-' }}
                             </span>
                             <span class="text-warning text-uppercase fw-semibold" style="font-size: 0.78rem; letter-spacing: 1px;">
-                                Northern Provincial Council &bull; FY {{ $selectedYear ? $selectedYear->year : '2026' }}
+                                Northern Provincial Council
                             </span>
                         </div>
                         <h2 class="h4 text-white fw-bold mb-1">

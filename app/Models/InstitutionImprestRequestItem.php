@@ -20,12 +20,14 @@ class InstitutionImprestRequestItem extends Model
         'item_name',
         'available_balance',
         'requested_amount',
+        'recommended_amount',
         'remarks',
     ];
 
     protected $casts = [
-        'available_balance' => 'decimal:2',
-        'requested_amount'  => 'decimal:2',
+        'available_balance'  => 'decimal:2',
+        'requested_amount'   => 'decimal:2',
+        'recommended_amount' => 'decimal:2',
     ];
 
     public function imprestRequest()

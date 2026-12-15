@@ -98,7 +98,7 @@
                 <i class="bi bi-bank2"></i>
             </div>
             <h5 class="fw-bold text-uppercase mb-1" style="color: #0e2942; letter-spacing: 1px;">
-                Northern Provincial Council &bull; Sri Lanka
+                Northern Provincial Council
             </h5>
             <h6 class="fw-bold text-muted mb-1" style="font-size: 0.9rem;">
                 Chief Secretariat &bull; Provincial Treasury &amp; Finance Department

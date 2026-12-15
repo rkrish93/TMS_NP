@@ -98,7 +98,7 @@
                 <i class="bi bi-bank2"></i>
             </div>
             <h5 class="fw-bold text-uppercase mb-1" style="color: #0e2942; letter-spacing: 1px;">
-                Northern Provincial Council &bull; Sri Lanka
+                Northern Provincial Council
             </h5>
             <h6 class="fw-bold text-muted mb-1" style="font-size: 0.9rem;">
                 Chief Secretariat &bull; Provincial Treasury &amp; Finance Department
@@ -161,7 +161,10 @@
             <tbody>
                 <tr>
                     <td>
-                        @if($imprest->vote)
+                        @if($imprest->items->isNotEmpty())
+                            <strong>{{ $imprest->request_type_label }}</strong>
+                            <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->items->pluck('item_name')->implode(', ') }}</div>
+                        @elseif($imprest->vote)
                             <strong class="font-monospace">Vote {{ $imprest->vote->number }}</strong>
                             <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->vote->description }}</div>
                         @else
@@ -169,11 +172,11 @@
                         @endif
                     </td>
                     <td>
-                        @if($imprest->financialHead)
-                            <strong class="font-monospace">Head {{ $imprest->financialHead->code }}</strong>
-                            <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->financialHead->description }}</div>
+                        @if($imprest->institution->head_no ?? $imprest->institution->vote_code)
+                            <strong class="font-monospace">Head {{ $imprest->institution->head_no ?? $imprest->institution->vote_code }}</strong>
+                            <div class="text-muted" style="font-size: 0.75rem;">{{ $imprest->institution->name }}</div>
                         @else
-                            <span class="text-muted">{{ $imprest->items->pluck('item_name')->implode(', ') ?: '-' }}</span>
+                            <span class="text-muted">{{ $imprest->institution->name ?? '-' }}</span>
                         @endif
                     </td>
                     <td>

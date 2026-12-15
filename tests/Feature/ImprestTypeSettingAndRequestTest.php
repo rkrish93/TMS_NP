@@ -219,12 +219,17 @@ class ImprestTypeSettingAndRequestTest extends TestCase
         $this->assertEquals('October staff salaries', $created->items[0]->remarks);
         $this->assertEquals('October overtime allowances', $created->items[1]->remarks);
 
-        // 3. Verify show view renders items cleanly
+        // 3. Verify show view renders items cleanly and shows Institution Financial Head (not Object Code)
         $showResp = $this->actingAs($this->instUser)->get(route('imprests.show', $created));
         $showResp->assertStatus(200);
         $showResp->assertSee('Requested Imprest Items (Recurrent)');
         $showResp->assertSee('October staff salaries');
         $showResp->assertSee('1,500,000.00');
+        $instHeadNo = $this->institution->head_no ?? $this->institution->vote_code;
+        if ($instHeadNo) {
+            $showResp->assertSee('Head ' . $instHeadNo);
+        }
+        $showResp->assertDontSee('Head 1001');
     }
 
     public function test_line_ministry_request_stores_and_displays_without_vote(): void
@@ -408,5 +413,461 @@ class ImprestTypeSettingAndRequestTest extends TestCase
             $missSpRes->assertStatus(200);
             $missSpRes->assertDontSee($req1->reference_no);
         }
+    }
+
+    public function test_item_availability_includes_total_received_imprest_for_issued_requests(): void
+    {
+        $subProj = SubProject::where('code', '1')->orWhere('code', '001')->first() ?? SubProject::first();
+
+        $setting = ImprestTypeSetting::create([
+            'category'       => 'recurrent',
+            'sub_project_id' => $subProj->id,
+            'object_code'    => '1001',
+            'object_codes'   => ['1001'],
+            'name'           => 'Received Imprest Test ' . uniqid(),
+            'is_active'      => true,
+        ]);
+        $this->createdSettingIds[] = $setting->id;
+
+        // Submitted (not yet issued) must NOT be counted in total_received_imprest
+        $submittedReq = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 8,
+            'requested_amount'   => 200000,
+            'description'        => 'Submitted not issued',
+            'status'             => InstitutionImprestRequest::STATUS_SUBMITTED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-REC-SUB-' . uniqid(),
+            'submitted_at'       => '2026-08-10',
+        ]);
+        $this->createdRequestIds[] = $submittedReq->id;
+
+        InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $submittedReq->id,
+            'imprest_type_setting_id'        => $setting->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $setting->name,
+            'requested_amount'               => 200000,
+        ]);
+
+        // Issued MUST be counted in total_received_imprest
+        $issuedReq = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 9,
+            'requested_amount'   => 350000,
+            'description'        => 'Issued imprest',
+            'status'             => InstitutionImprestRequest::STATUS_ISSUED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-REC-ISS-' . uniqid(),
+            'submitted_at'       => '2026-09-10',
+        ]);
+        $this->createdRequestIds[] = $issuedReq->id;
+
+        InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $issuedReq->id,
+            'imprest_type_setting_id'        => $setting->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $setting->name,
+            'requested_amount'               => 350000,
+        ]);
+
+        $resp = $this->actingAs($this->instUser)->getJson(route('imprests.api.item-availability', [
+            'institution_id'          => $this->institution->id,
+            'financial_year_id'       => $this->fy->id,
+            'imprest_type_setting_id' => $setting->id,
+        ]));
+
+        $resp->assertStatus(200);
+        $resp->assertJsonStructure([
+            'total_allocated',
+            'total_used',
+            'total_received_imprest',
+            'formatted_received_imprest',
+            'available_balance',
+            'formatted_available',
+        ]);
+        $this->assertEquals(350000.00, (float) $resp->json('total_received_imprest'));
+        $this->assertEquals('350,000.00', $resp->json('formatted_received_imprest'));
+
+        $createResp = $this->actingAs($this->instUser)->get(route('imprests.create'));
+        $createResp->assertStatus(200);
+        $createResp->assertSee('Allocation Balance (LKR)');
+        $createResp->assertSee('Total Received Imprest (LKR)');
+    }
+
+    public function test_institute_user_and_admin_can_print_imprest_request_only_after_certification(): void
+    {
+        $subProj = SubProject::where('code', '1')->orWhere('code', '001')->first() ?? SubProject::first();
+
+        $setting = ImprestTypeSetting::create([
+            'category'       => 'recurrent',
+            'sub_project_id' => $subProj->id,
+            'object_code'    => '1001',
+            'object_codes'   => ['1001'],
+            'name'           => 'Printable Cert Test ' . uniqid(),
+            'is_active'      => true,
+        ]);
+        $this->createdSettingIds[] = $setting->id;
+
+        $instAdmin = User::role('Institution Admin')
+            ->where('institution_id', $this->institution->id)
+            ->first() ?? $this->adminUser;
+
+        $req = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 10,
+            'requested_amount'   => 625000,
+            'description'        => 'Certified printable request test',
+            'status'             => InstitutionImprestRequest::STATUS_SUBMITTED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-PRT-' . uniqid(),
+            'submitted_at'       => '2026-10-05',
+        ]);
+        $this->createdRequestIds[] = $req->id;
+
+        InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $req->id,
+            'imprest_type_setting_id'        => $setting->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $setting->name,
+            'available_balance'              => 1000000,
+            'requested_amount'               => 625000,
+            'remarks'                        => 'October payroll allocation',
+        ]);
+
+        // 1. Before certification: Print / PDF is NOT available
+        $showBefore = $this->actingAs($this->instUser)->get(route('imprests.show', $req));
+        $showBefore->assertStatus(200);
+        $showBefore->assertDontSee('Print / PDF Request');
+
+        $printBefore = $this->actingAs($this->instUser)->get(route('imprests.print', $req));
+        $printBefore->assertRedirect(route('imprests.show', $req));
+        $printBefore->assertSessionHas('error');
+
+        // 2. Certify the request
+        $req->update([
+            'status'               => InstitutionImprestRequest::STATUS_CERTIFIED,
+            'certified_by_user_id' => $instAdmin->id,
+            'certified_at'         => now(),
+            'certifier_remarks'    => 'Verified and certified for Treasury submission.',
+        ]);
+
+        // 3. After certification: Institute User can see button and open Print / PDF view
+        $showAfterUser = $this->actingAs($this->instUser)->get(route('imprests.show', $req));
+        $showAfterUser->assertStatus(200);
+        $showAfterUser->assertSee('Print / PDF Request');
+
+        $printUser = $this->actingAs($this->instUser)->get(route('imprests.print', $req));
+        $printUser->assertStatus(200);
+        $printUser->assertSee('Certified Institution Imprest Request');
+        $printUser->assertSee($req->reference_no);
+        $printUser->assertSee($setting->name);
+        $printUser->assertSee('625,000.00');
+        $printUser->assertSee('October payroll allocation');
+        $printUser->assertSee('Verified and certified for Treasury submission.');
+        $printUser->assertSee('Print / Save as PDF');
+
+        // 4. Institute Admin can also see button and open Print / PDF view
+        $showAfterAdmin = $this->actingAs($instAdmin)->get(route('imprests.show', $req));
+        $showAfterAdmin->assertStatus(200);
+        $showAfterAdmin->assertSee('Print / PDF Request');
+
+        $printAdmin = $this->actingAs($instAdmin)->get(route('imprests.print', $req));
+        $printAdmin->assertStatus(200);
+        $printAdmin->assertSee($req->reference_no);
+
+        // 5. Strict institutional isolation: user from another institution gets 403
+        $otherInstUser = User::where('user_level', 'provincial_institution')
+            ->whereNotNull('institution_id')
+            ->where('institution_id', '!=', $this->institution->id)
+            ->first();
+        if ($otherInstUser) {
+            $this->actingAs($otherInstUser)
+                ->get(route('imprests.print', $req))
+                ->assertStatus(403);
+        }
+    }
+
+    public function test_recurrent_imprests_index_shows_pe_ore_maint_labels(): void
+    {
+        $sp1 = SubProject::where('code', '1')->orWhere('code', '001')->first() ?? SubProject::first();
+
+        $req = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 12,
+            'requested_amount'   => 900000,
+            'description'        => 'Recurrent PE ORE Maint Test',
+            'status'             => InstitutionImprestRequest::STATUS_SUBMITTED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-POM-' . uniqid(),
+            'submitted_at'       => '2026-12-14',
+        ]);
+        $this->createdRequestIds[] = $req->id;
+
+        foreach (['PE - Personal Emoluments', 'ORE-Other Recurrent Expenditure', 'Maintenance Expenditure'] as $itemName) {
+            InstitutionImprestRequestItem::create([
+                'institution_imprest_request_id' => $req->id,
+                'request_type'                   => 'recurrent',
+                'sub_project_id'                 => $sp1->id,
+                'item_name'                      => $itemName,
+                'requested_amount'               => 300000,
+            ]);
+        }
+
+        $res = $this->actingAs($this->instUser)->get(route('imprests.index', ['search' => $req->reference_no]));
+        $res->assertStatus(200);
+        $res->assertSee('PE / ORE / Maint');
+        $html = $res->getContent();
+        $tbodyStart = strpos($html, '<tbody>');
+        $tbodyEnd = strpos($html, '</tbody>');
+        $tbody = ($tbodyStart !== false && $tbodyEnd !== false)
+            ? substr($html, $tbodyStart, $tbodyEnd - $tbodyStart)
+            : $html;
+        $this->assertStringContainsString('PE / ORE / Maint', $tbody);
+        $this->assertStringNotContainsString('001 - BG-Block Grants', $tbody);
+    }
+
+    public function test_treasury_fund_availability_audit_shows_per_item_metrics_and_monthly_limit(): void
+    {
+        $subProj = SubProject::where('code', '1')->orWhere('code', '001')->first() ?? SubProject::first();
+
+        $setting = ImprestTypeSetting::create([
+            'category'       => 'recurrent',
+            'sub_project_id' => $subProj->id,
+            'object_code'    => '1001',
+            'object_codes'   => ['1001'],
+            'name'           => 'Audit Monthly Limit Item ' . uniqid(),
+            'is_active'      => true,
+        ]);
+        $this->createdSettingIds[] = $setting->id;
+
+        // 1. Prior issued request in September (200,000)
+        $sepIssued = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 9,
+            'requested_amount'   => 200000,
+            'description'        => 'September issued imprest',
+            'status'             => InstitutionImprestRequest::STATUS_ISSUED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-AUD-SEP-' . uniqid(),
+            'submitted_at'       => '2026-09-10',
+        ]);
+        $this->createdRequestIds[] = $sepIssued->id;
+
+        InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $sepIssued->id,
+            'imprest_type_setting_id'        => $setting->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $setting->name,
+            'requested_amount'               => 200000,
+        ]);
+
+        // 2. Prior issued request in October (100,000)
+        $octIssued = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 10,
+            'requested_amount'   => 100000,
+            'description'        => 'October prior issued imprest',
+            'status'             => InstitutionImprestRequest::STATUS_ISSUED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-AUD-OCT1-' . uniqid(),
+            'submitted_at'       => '2026-10-05',
+        ]);
+        $this->createdRequestIds[] = $octIssued->id;
+
+        InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $octIssued->id,
+            'imprest_type_setting_id'        => $setting->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $setting->name,
+            'requested_amount'               => 100000,
+        ]);
+
+        // 3. Current certified request in October (month 10 -> 13 - 10 = 3 remaining months)
+        $currentReq = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 10,
+            'requested_amount'   => 150000,
+            'description'        => 'October current request for audit',
+            'status'             => InstitutionImprestRequest::STATUS_CERTIFIED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-AUD-OCT2-' . uniqid(),
+            'submitted_at'       => '2026-10-15',
+        ]);
+        $this->createdRequestIds[] = $currentReq->id;
+
+        InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $currentReq->id,
+            'imprest_type_setting_id'        => $setting->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $setting->name,
+            'requested_amount'               => 150000,
+        ]);
+
+        $service = app(\App\Services\ImprestManagementService::class);
+        $eval = $service->evaluateRequest($currentReq);
+
+        $this->assertCount(1, $eval['item_audits']);
+        $audit = $eval['item_audits'][0];
+        $this->assertEquals(3, $audit['remaining_months']);
+        $this->assertEquals(300000.00, $audit['released_up_to_now']);
+        $this->assertEquals(100000.00, $audit['released_this_month']);
+        $expectedBalance = max(0.0, $audit['net_allocation'] - 300000.00);
+        $this->assertEquals($expectedBalance, $audit['balance_allocation']);
+        $expectedMonthlyLimit = round($expectedBalance / 3, 2);
+        $this->assertEquals($expectedMonthlyLimit, $audit['imprest_limit_per_month']);
+        $this->assertEquals(250000.00, $audit['month_total_with_request']);
+        $this->assertEquals(round($expectedMonthlyLimit - 250000.00, 2), $audit['monthly_limit_variance']);
+
+        $showRes = $this->actingAs($this->adminUser)->get(route('imprests.show', $currentReq));
+        $showRes->assertStatus(200);
+        $showRes->assertDontSee('Balance available before this imprest release');
+        $showRes->assertSee($setting->name);
+        $showRes->assertSee('Net Allocation');
+        $showRes->assertSee('Imprest Released up to now');
+        $showRes->assertSee('Balance Allocation');
+        $showRes->assertSee('Imprest Limit per Month');
+        $showRes->assertSee('Imprest Released for this Month (October)');
+        $showRes->assertSee('Monthly Limit Check');
+        $showRes->assertSee('300,000.00');
+        $showRes->assertSee('100,000.00');
+
+        // 4. Verify exceeding monthly limit flags Exceeds Monthly Limit clearly
+        $excessAmount = $expectedMonthlyLimit + 500000;
+        $currentReq->update(['requested_amount' => $excessAmount]);
+        $currentReq->items()->update(['requested_amount' => $excessAmount]);
+
+        $excessEval = $service->evaluateRequest($currentReq->fresh());
+        $this->assertFalse($excessEval['is_within_monthly_limit']);
+        $this->assertFalse($excessEval['item_audits'][0]['is_within_monthly_limit']);
+        $this->assertLessThan(0, $excessEval['item_audits'][0]['monthly_limit_variance']);
+
+        $excessRes = $this->actingAs($this->adminUser)->get(route('imprests.show', $currentReq->fresh()));
+        $excessRes->assertStatus(200);
+        $excessRes->assertSee('Exceeds Monthly Limit');
+    }
+
+    public function test_only_treasury_views_monthly_limit_and_can_adjust_individual_item_amounts(): void
+    {
+        $subProj = SubProject::where('code', '1')->orWhere('code', '001')->first() ?? SubProject::first();
+
+        $s1 = ImprestTypeSetting::create([
+            'category'       => 'recurrent',
+            'sub_project_id' => $subProj->id,
+            'object_code'    => '1001',
+            'object_codes'   => ['1001'],
+            'name'           => 'Adj Test Item 1 ' . uniqid(),
+            'is_active'      => true,
+        ]);
+        $s2 = ImprestTypeSetting::create([
+            'category'       => 'recurrent',
+            'sub_project_id' => $subProj->id,
+            'object_code'    => '1101',
+            'object_codes'   => ['1101'],
+            'name'           => 'Adj Test Item 2 ' . uniqid(),
+            'is_active'      => true,
+        ]);
+        $this->createdSettingIds[] = $s1->id;
+        $this->createdSettingIds[] = $s2->id;
+
+        $req = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->fy->id,
+            'request_type'       => 'recurrent',
+            'month'              => 11,
+            'requested_amount'   => 700000,
+            'description'        => 'Certified request for Treasury item adjustment',
+            'status'             => InstitutionImprestRequest::STATUS_CERTIFIED,
+            'created_by_user_id' => $this->instUser->id,
+            'reference_no'       => 'IMP-ADJ-' . uniqid(),
+            'submitted_at'       => '2026-11-05',
+            'certified_at'       => now(),
+        ]);
+        $this->createdRequestIds[] = $req->id;
+
+        $item1 = InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $req->id,
+            'imprest_type_setting_id'        => $s1->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $s1->name,
+            'available_balance'              => 5000000,
+            'requested_amount'               => 200000,
+        ]);
+        $item2 = InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $req->id,
+            'imprest_type_setting_id'        => $s2->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $s2->name,
+            'available_balance'              => 5000000,
+            'requested_amount'               => 500000,
+        ]);
+
+        // 1. Institution User must NOT see monthly limit info or adjustment inputs
+        $instRes = $this->actingAs($this->instUser)->get(route('imprests.show', $req));
+        $instRes->assertStatus(200);
+        $instRes->assertSee('Accounting Schedule');
+        $instRes->assertSee('Net Allocation');
+        $instRes->assertSee('Balance Allocation');
+        $instRes->assertDontSee('Imprest Limit per Month');
+        $instRes->assertDontSee('Monthly Limit Check');
+        $instRes->assertDontSee('Within Monthly Limit');
+        $instRes->assertDontSee('Exceeds Monthly Limit');
+        $instRes->assertDontSee('Adjusted / Rec. (LKR)');
+        $instRes->assertDontSee('item_recommended_amounts', false);
+
+        // 2. Treasury User SEES monthly limit info AND individual item adjustment inputs
+        $treasuryUser = User::role('Treasury User')->first() ?? $this->adminUser;
+        $treasuryRes = $this->actingAs($treasuryUser)->get(route('imprests.show', $req));
+        $treasuryRes->assertStatus(200);
+        $treasuryRes->assertSee('Imprest Limit per Month');
+        $treasuryRes->assertSee('Monthly Limit Check');
+        $treasuryRes->assertSee('Adjusted / Rec. (LKR)');
+        $treasuryRes->assertSee('item_recommended_amounts', false);
+
+        // 3. Treasury User adjusts individual item amounts and verifies request
+        $verifyRes = $this->actingAs($treasuryUser)->post(route('imprests.verify', $req), [
+            'recommended_amount'       => 525000.00,
+            'verifier_remarks'         => 'Adjusted individual items per monthly cashflow availability.',
+            'item_recommended_amounts' => [
+                $item1->id => 125000.00,
+                $item2->id => 400000.00,
+            ],
+        ]);
+        $verifyRes->assertRedirect(route('imprests.show', $req));
+        $verifyRes->assertSessionHas('success');
+
+        $req->refresh();
+        $item1->refresh();
+        $item2->refresh();
+
+        $this->assertEquals(InstitutionImprestRequest::STATUS_VERIFIED, $req->status);
+        $this->assertEquals(700000.00, (float) $req->requested_amount);
+        $this->assertEquals(525000.00, (float) $req->recommended_amount);
+        $this->assertEquals(200000.00, (float) $item1->requested_amount);
+        $this->assertEquals(125000.00, (float) $item1->recommended_amount);
+        $this->assertEquals(500000.00, (float) $item2->requested_amount);
+        $this->assertEquals(400000.00, (float) $item2->recommended_amount);
     }
 }

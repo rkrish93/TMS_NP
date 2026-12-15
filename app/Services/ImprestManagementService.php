@@ -115,7 +115,8 @@ class ImprestManagementService
         int $institutionId,
         int $financialYearId,
         ImprestTypeSetting $setting,
-        ?int $excludeRequestId = null
+        ?int $excludeRequestId = null,
+        ?int $month = null
     ): array {
         $fy = FinancialYear::find($financialYearId);
         $isLineMinistry = $setting->category === ImprestTypeSetting::CATEGORY_LINE_MINISTRY;
@@ -290,17 +291,64 @@ class ImprestManagementService
                 }
             });
 
+        // Total Received Imprest = Issued (Stage 4 disbursed) imprests for this Institution + FY + Setting
+        $issuedItems = InstitutionImprestRequestItem::with(['imprestRequest.distributions'])
+            ->where('imprest_type_setting_id', $setting->id)
+            ->whereHas('imprestRequest', function ($q) use ($institutionId, $financialYearId, $excludeRequestId) {
+                $q->where('institution_id', $institutionId)
+                  ->where('financial_year_id', $financialYearId)
+                  ->where('status', InstitutionImprestRequest::STATUS_ISSUED);
+                if ($excludeRequestId) {
+                    $q->where('id', '!=', $excludeRequestId);
+                }
+            })
+            ->get();
+
+        $totalReceivedImprest = 0.0;
+        $releasedForMonth = 0.0;
+        foreach ($issuedItems as $issuedItem) {
+            $parentReq = $issuedItem->imprestRequest;
+            $itemAmt = $issuedItem->recommended_amount !== null
+                ? (float) $issuedItem->recommended_amount
+                : (float) $issuedItem->requested_amount;
+            $reqTotal = $parentReq
+                ? (float) ($parentReq->recommended_amount !== null ? $parentReq->recommended_amount : $parentReq->requested_amount)
+                : 0.0;
+            $releasedTotal = $parentReq ? (float) $parentReq->distributions->sum('released_amount') : 0.0;
+
+            $effectiveAmt = ($releasedTotal > 0 && $reqTotal > 0 && abs($releasedTotal - $reqTotal) > 0.005)
+                ? round($itemAmt * ($releasedTotal / $reqTotal), 2)
+                : $itemAmt;
+
+            $totalReceivedImprest += $effectiveAmt;
+            if ($month !== null && $parentReq && (int) $parentReq->month === (int) $month) {
+                $releasedForMonth += $effectiveAmt;
+            }
+        }
+        $totalReceivedImprest = round($totalReceivedImprest, 2);
+        $releasedForMonth = round($releasedForMonth, 2);
+
+        $balanceAfterReleased = max(0.0, $totalAllocated - $totalReceivedImprest);
+        $remainingMonths = $month !== null ? max(1, 13 - (int) $month) : max(1, 13 - (int) date('n'));
+        $imprestLimitPerMonth = round($balanceAfterReleased / $remainingMonths, 2);
+
         $totalUsed = (float) $usedQuery->sum('requested_amount');
         $availableBalance = max(0.0, $totalAllocated - $totalUsed);
 
         return [
-            'total_allocated'     => $totalAllocated,
-            'total_used'          => $totalUsed,
-            'available_balance'   => $availableBalance,
-            'formatted_available' => number_format($availableBalance, 2),
-            'is_line_ministry'    => $isLineMinistry,
-            'primary_vote_id'     => $primaryVote?->id,
-            'primary_head_id'     => $primaryHead?->id,
+            'total_allocated'            => $totalAllocated,
+            'total_used'                 => $totalUsed,
+            'total_received_imprest'     => $totalReceivedImprest,
+            'formatted_received_imprest' => number_format($totalReceivedImprest, 2),
+            'released_for_month'         => $releasedForMonth,
+            'balance_after_released'     => $balanceAfterReleased,
+            'remaining_months'           => $remainingMonths,
+            'imprest_limit_per_month'    => $imprestLimitPerMonth,
+            'available_balance'          => $availableBalance,
+            'formatted_available'        => number_format($availableBalance, 2),
+            'is_line_ministry'           => $isLineMinistry,
+            'primary_vote_id'            => $primaryVote?->id,
+            'primary_head_id'            => $primaryHead?->id,
         ];
     }
 
@@ -309,44 +357,162 @@ class ImprestManagementService
      */
     public function evaluateRequest(InstitutionImprestRequest $request): array
     {
+        $requestMonth = (int) ($request->month ?: date('n'));
+        $remainingMonths = max(1, 13 - $requestMonth);
+
         if ($request->items()->exists()) {
-            $request->loadMissing('items.setting');
-            $available = (float) $request->items->sum('available_balance');
-            $requested = (float) $request->requested_amount;
+            $request->loadMissing('items.setting.subProject');
+
+            $itemAudits = [];
+            $totalNetAllocation = 0.0;
+            $totalReleasedUpToNow = 0.0;
+            $totalBalanceAllocation = 0.0;
+            $totalImprestLimitPerMonth = 0.0;
+            $totalReleasedThisMonth = 0.0;
+            $itemsExceedingMonthlyLimit = 0;
+            $settingIds = [];
             $isLineMinistry = $request->request_type === ImprestTypeSetting::CATEGORY_LINE_MINISTRY;
+
+            foreach ($request->items as $item) {
+                if ($item->setting) {
+                    $settingIds[] = $item->setting->id;
+                    $avail = $this->getItemAvailability(
+                        $request->institution_id,
+                        $request->financial_year_id,
+                        $item->setting,
+                        $request->id,
+                        $requestMonth
+                    );
+                    $netAlloc = (float) $avail['total_allocated'];
+                    $releasedUpToNow = (float) $avail['total_received_imprest'];
+                    $balanceAlloc = (float) $avail['balance_after_released'];
+                    $limitPerMonth = (float) $avail['imprest_limit_per_month'];
+                    $releasedThisMonth = (float) $avail['released_for_month'];
+                } else {
+                    $netAlloc = (float) $item->available_balance;
+                    $releasedUpToNow = 0.0;
+                    $balanceAlloc = max(0.0, $netAlloc - $releasedUpToNow);
+                    $limitPerMonth = round($balanceAlloc / $remainingMonths, 2);
+                    $releasedThisMonth = 0.0;
+                }
+
+                $itemRequested = (float) $item->requested_amount;
+                $itemRecommended = $item->recommended_amount !== null ? (float) $item->recommended_amount : null;
+                $itemEffective = $itemRecommended !== null ? $itemRecommended : $itemRequested;
+                $monthTotalWithRequest = round($releasedThisMonth + $itemEffective, 2);
+                $monthlyLimitVariance = round($limitPerMonth - $monthTotalWithRequest, 2);
+                $isWithinMonthlyLimit = ($isLineMinistry && $limitPerMonth <= 0)
+                    || ($limitPerMonth > 0 && $monthTotalWithRequest <= ($limitPerMonth + 0.005));
+                if (!$isWithinMonthlyLimit) {
+                    $itemsExceedingMonthlyLimit++;
+                }
+                $monthlyUtilizationPct = $limitPerMonth > 0
+                    ? round(($monthTotalWithRequest / $limitPerMonth) * 100, 1)
+                    : ($monthTotalWithRequest > 0 ? 100.0 : 0.0);
+
+                $itemAudits[] = [
+                    'item_id'                        => $item->id,
+                    'item_name'                      => $item->item_name,
+                    'requested_amount'               => $itemRequested,
+                    'recommended_amount'             => $itemRecommended,
+                    'effective_amount'               => $itemEffective,
+                    'net_allocation'                 => $netAlloc,
+                    'released_up_to_now'             => $releasedUpToNow,
+                    'balance_allocation'             => $balanceAlloc,
+                    'remaining_months'               => $remainingMonths,
+                    'imprest_limit_per_month'        => $limitPerMonth,
+                    'released_this_month'            => $releasedThisMonth,
+                    'month_total_with_request'       => $monthTotalWithRequest,
+                    'remaining_monthly_limit_before' => max(0.0, round($limitPerMonth - $releasedThisMonth, 2)),
+                    'monthly_limit_variance'         => $monthlyLimitVariance,
+                    'is_within_monthly_limit'        => $isWithinMonthlyLimit,
+                    'monthly_utilization_pct'        => $monthlyUtilizationPct,
+                ];
+
+                $totalNetAllocation += $netAlloc;
+                $totalReleasedUpToNow += $releasedUpToNow;
+                $totalBalanceAllocation += $balanceAlloc;
+                $totalImprestLimitPerMonth += $limitPerMonth;
+                $totalReleasedThisMonth += $releasedThisMonth;
+            }
+
+            $priorIssued = !empty($settingIds)
+                ? InstitutionImprestDistribution::with('imprestRequest')
+                    ->whereHas('imprestRequest', function ($q) use ($request, $settingIds) {
+                        $q->where('institution_id', $request->institution_id)
+                          ->where('financial_year_id', $request->financial_year_id)
+                          ->where('status', InstitutionImprestRequest::STATUS_ISSUED)
+                          ->where('id', '!=', $request->id)
+                          ->whereHas('items', function ($iq) use ($settingIds) {
+                              $iq->whereIn('imprest_type_setting_id', array_unique($settingIds));
+                          });
+                    })
+                    ->orderBy('released_at', 'desc')
+                    ->get()
+                : collect();
+
+            $available = round($totalBalanceAllocation, 2);
+            $requested = (float) $request->requested_amount;
             $isSufficient = $isLineMinistry || ($requested <= $available && $available > 0);
             $variance = $available - $requested;
             $recommendedAmount = $isLineMinistry ? $requested : ($isSufficient ? $requested : max(0.0, $available));
 
+            $totalLimitRounded = round($totalImprestLimitPerMonth, 2);
+            $totalReleasedMonthRounded = round($totalReleasedThisMonth, 2);
+            $overallMonthTotal = round($totalReleasedMonthRounded + $requested, 2);
+            $overallMonthlyLimitVariance = round($totalLimitRounded - $overallMonthTotal, 2);
+            $overallWithinMonthlyLimit = $itemsExceedingMonthlyLimit === 0;
+            $overallMonthlyUtilizationPct = $totalLimitRounded > 0
+                ? round(($overallMonthTotal / $totalLimitRounded) * 100, 1)
+                : ($overallMonthTotal > 0 ? 100.0 : 0.0);
+
             return [
-                'total_distributed'    => $available,
-                'total_issued'         => 0.0,
-                'total_in_pipeline'    => 0.0,
-                'available_balance'    => $available,
-                'uncommitted_balance'  => $available,
-                'distribution_records' => collect(),
-                'prior_issued'         => collect(),
-                'requested_amount'     => $requested,
-                'is_sufficient'        => $isSufficient,
-                'variance'             => $variance,
-                'recommended_amount'   => $recommendedAmount,
+                'total_distributed'             => round($totalNetAllocation, 2),
+                'total_issued'                  => round($totalReleasedUpToNow, 2),
+                'total_in_pipeline'             => 0.0,
+                'available_balance'             => $available,
+                'uncommitted_balance'           => $available,
+                'remaining_months'              => $remainingMonths,
+                'imprest_limit_per_month'       => $totalLimitRounded,
+                'released_this_month'           => $totalReleasedMonthRounded,
+                'month_total_with_request'      => $overallMonthTotal,
+                'monthly_limit_variance'        => $overallMonthlyLimitVariance,
+                'is_within_monthly_limit'       => $overallWithinMonthlyLimit,
+                'items_exceeding_monthly_limit' => $itemsExceedingMonthlyLimit,
+                'monthly_utilization_pct'       => $overallMonthlyUtilizationPct,
+                'item_audits'                   => $itemAudits,
+                'distribution_records'          => collect(),
+                'prior_issued'                  => $priorIssued,
+                'requested_amount'              => $requested,
+                'is_sufficient'                 => $isSufficient,
+                'variance'                      => $variance,
+                'recommended_amount'            => $recommendedAmount,
             ];
         }
 
         if (!$request->vote_id || !$request->financial_head_id) {
             $requested = (float) $request->requested_amount;
             return [
-                'total_distributed'    => 0.0,
-                'total_issued'         => 0.0,
-                'total_in_pipeline'    => 0.0,
-                'available_balance'    => 0.0,
-                'uncommitted_balance'  => 0.0,
-                'distribution_records' => collect(),
-                'prior_issued'         => collect(),
-                'requested_amount'     => $requested,
-                'is_sufficient'        => true,
-                'variance'             => 0.0,
-                'recommended_amount'   => $requested,
+                'total_distributed'             => 0.0,
+                'total_issued'                  => 0.0,
+                'total_in_pipeline'             => 0.0,
+                'available_balance'             => 0.0,
+                'uncommitted_balance'           => 0.0,
+                'remaining_months'              => $remainingMonths,
+                'imprest_limit_per_month'       => 0.0,
+                'released_this_month'           => 0.0,
+                'month_total_with_request'      => $requested,
+                'monthly_limit_variance'        => 0.0,
+                'is_within_monthly_limit'       => true,
+                'items_exceeding_monthly_limit' => 0,
+                'monthly_utilization_pct'       => 0.0,
+                'item_audits'                   => [],
+                'distribution_records'          => collect(),
+                'prior_issued'                  => collect(),
+                'requested_amount'              => $requested,
+                'is_sufficient'                 => true,
+                'variance'                      => 0.0,
+                'recommended_amount'            => $requested,
             ];
         }
 
@@ -358,6 +524,16 @@ class ImprestManagementService
             $request->id
         );
 
+        $releasedThisMonth = (float) InstitutionImprestDistribution::whereHas('imprestRequest', function ($q) use ($request, $requestMonth) {
+            $q->where('institution_id', $request->institution_id)
+              ->where('financial_year_id', $request->financial_year_id)
+              ->where('vote_id', $request->vote_id)
+              ->where('financial_head_id', $request->financial_head_id)
+              ->where('month', $requestMonth)
+              ->where('status', InstitutionImprestRequest::STATUS_ISSUED)
+              ->where('id', '!=', $request->id);
+        })->sum('released_amount');
+
         $requested = (float) $request->requested_amount;
         $available = $availability['available_balance'];
         $isSufficient = $requested <= $available && $available > 0;
@@ -365,11 +541,29 @@ class ImprestManagementService
 
         $recommendedAmount = $isSufficient ? $requested : max(0.0, $available);
 
+        $limitPerMonth = round($available / $remainingMonths, 2);
+        $releasedThisMonthRounded = round($releasedThisMonth, 2);
+        $monthTotalWithRequest = round($releasedThisMonthRounded + $requested, 2);
+        $monthlyLimitVariance = round($limitPerMonth - $monthTotalWithRequest, 2);
+        $isWithinMonthlyLimit = $limitPerMonth > 0 && $monthTotalWithRequest <= ($limitPerMonth + 0.005);
+        $monthlyUtilizationPct = $limitPerMonth > 0
+            ? round(($monthTotalWithRequest / $limitPerMonth) * 100, 1)
+            : ($monthTotalWithRequest > 0 ? 100.0 : 0.0);
+
         return array_merge($availability, [
-            'requested_amount'    => $requested,
-            'is_sufficient'       => $isSufficient,
-            'variance'            => $variance,
-            'recommended_amount'  => $recommendedAmount,
+            'remaining_months'              => $remainingMonths,
+            'imprest_limit_per_month'       => $limitPerMonth,
+            'released_this_month'           => $releasedThisMonthRounded,
+            'month_total_with_request'      => $monthTotalWithRequest,
+            'monthly_limit_variance'        => $monthlyLimitVariance,
+            'is_within_monthly_limit'       => $isWithinMonthlyLimit,
+            'items_exceeding_monthly_limit' => $isWithinMonthlyLimit ? 0 : 1,
+            'monthly_utilization_pct'       => $monthlyUtilizationPct,
+            'item_audits'                   => [],
+            'requested_amount'              => $requested,
+            'is_sufficient'                 => $isSufficient,
+            'variance'                      => $variance,
+            'recommended_amount'            => $recommendedAmount,
         ]);
     }
 
@@ -552,12 +746,29 @@ class ImprestManagementService
         InstitutionImprestRequest $request,
         User $user,
         float $recommendedAmount,
-        ?string $remarks = null
+        ?string $remarks = null,
+        array $itemRecommendedAmounts = []
     ): InstitutionImprestRequest {
-        return DB::transaction(function () use ($request, $user, $recommendedAmount, $remarks) {
-            $oldValues = $request->toArray();
+        return DB::transaction(function () use ($request, $user, $recommendedAmount, $remarks, $itemRecommendedAmounts) {
+            $oldValues = $request->loadMissing('items')->toArray();
 
-            $eval = $this->evaluateRequest($request);
+            if ($request->items->isNotEmpty() && !empty($itemRecommendedAmounts)) {
+                $sumRecommended = 0.0;
+                foreach ($request->items as $item) {
+                    $key = (string) $item->id;
+                    $adjAmt = array_key_exists($key, $itemRecommendedAmounts)
+                        ? round((float) $itemRecommendedAmounts[$key], 2)
+                        : (array_key_exists($item->id, $itemRecommendedAmounts)
+                            ? round((float) $itemRecommendedAmounts[$item->id], 2)
+                            : round((float) $item->requested_amount, 2));
+
+                    $item->update(['recommended_amount' => max(0.0, $adjAmt)]);
+                    $sumRecommended += max(0.0, $adjAmt);
+                }
+                $recommendedAmount = round($sumRecommended, 2);
+            }
+
+            $eval = $this->evaluateRequest($request->fresh('items'));
 
             $request->update([
                 'status'                            => InstitutionImprestRequest::STATUS_VERIFIED,
@@ -574,7 +785,7 @@ class ImprestManagementService
                 'table_name'   => 'institution_imprest_requests',
                 'record_id'    => $request->id,
                 'old_values'   => $oldValues,
-                'new_values'   => $request->fresh()->toArray(),
+                'new_values'   => $request->fresh('items')->toArray(),
                 'performed_at' => now(),
             ]);
 

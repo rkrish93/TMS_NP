@@ -477,15 +477,18 @@ class InstitutionImprestRequestController extends Controller
         }
 
         $request->validate([
-            'recommended_amount' => ['required', 'numeric', 'min:0'],
-            'verifier_remarks'   => ['required', 'string', 'max:1000'],
+            'recommended_amount'         => ['required', 'numeric', 'min:0'],
+            'verifier_remarks'           => ['required', 'string', 'max:1000'],
+            'item_recommended_amounts'   => ['nullable', 'array'],
+            'item_recommended_amounts.*' => ['required', 'numeric', 'min:0'],
         ]);
 
         $this->imprestService->verifyAvailability(
             $imprest,
             $user,
             (float) $request->input('recommended_amount'),
-            $request->input('verifier_remarks')
+            $request->input('verifier_remarks'),
+            $request->input('item_recommended_amounts', [])
         );
 
         return redirect()->route('imprests.show', $imprest)
@@ -553,6 +556,37 @@ class InstitutionImprestRequestController extends Controller
 
         return redirect()->route('imprests.show', $imprest)
             ->with('error', "Imprest request '{$imprest->reference_no}' has been rejected.");
+    }
+
+    /**
+     * Display printable / PDF-ready Certified Imprest Request form.
+     * Available to Institution User, Institution Admin, and Treasury once certified.
+     */
+    public function printRequest(InstitutionImprestRequest $imprest)
+    {
+        $user = Auth::user();
+        if ($user->isRestrictedToInstitution() && (int) $imprest->institution_id !== (int) $user->institution_id) {
+            abort(403, 'A user from one institution must never view another institution\'s records.');
+        }
+
+        if (!$imprest->isCertifiedOrBeyond()) {
+            return redirect()->route('imprests.show', $imprest)
+                ->with('error', 'Printable / PDF imprest request is only available after administrative certification.');
+        }
+
+        $imprest->load([
+            'institution',
+            'financialYear',
+            'vote',
+            'items.subProject',
+            'items.setting.subProject',
+            'createdBy',
+            'certifiedBy',
+            'verifiedBy',
+            'approvedBy',
+        ]);
+
+        return view('imprests.print', compact('imprest'));
     }
 
     /**

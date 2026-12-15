@@ -146,6 +146,16 @@ class InstitutionImprestRequest extends Model
         return $this->status === self::STATUS_CERTIFIED;
     }
 
+    public function isCertifiedOrBeyond(): bool
+    {
+        return in_array($this->status, [
+            self::STATUS_CERTIFIED,
+            self::STATUS_VERIFIED,
+            self::STATUS_ISSUED,
+            'approved',
+        ], true);
+    }
+
     public function isVerified(): bool
     {
         return $this->status === self::STATUS_VERIFIED;
