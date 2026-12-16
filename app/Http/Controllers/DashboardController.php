@@ -153,6 +153,9 @@ class DashboardController extends Controller
                 ->whereIn('status', [
                     \App\Models\InstitutionImprestRequest::STATUS_CERTIFIED,
                     \App\Models\InstitutionImprestRequest::STATUS_VERIFIED,
+                    \App\Models\InstitutionImprestRequest::STATUS_READY_TO_RELEASE,
+                    \App\Models\InstitutionImprestRequest::STATUS_PENDING_RELEASE_APPROVAL,
+                    \App\Models\InstitutionImprestRequest::STATUS_RELEASED,
                 ])->count();
             $instImprestStats['issued_count'] = (clone $baseImpQuery)
                 ->where('status', \App\Models\InstitutionImprestRequest::STATUS_ISSUED)->count();

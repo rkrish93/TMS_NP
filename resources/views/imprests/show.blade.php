@@ -28,12 +28,12 @@
             </div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            @if($imprest->isCertifiedOrBeyond())
+            @if($imprest->isCertifiedOrBeyond() && !$user->isTreasuryAdmin())
                 <a href="{{ route('imprests.print', $imprest) }}" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
                     <i class="bi bi-file-earmark-pdf me-1"></i> Print / PDF Request
                 </a>
             @endif
-            @if($imprest->isIssued())
+            @if($imprest->isIssued() || $imprest->isReleasedPendingReceipt())
                 <a href="{{ route('imprests.voucher', $imprest) }}" target="_blank" class="btn btn-outline-success btn-sm">
                     <i class="bi bi-printer me-1"></i> Print Treasury Voucher
                 </a>
@@ -44,83 +44,128 @@
         </div>
     </div>
 
-    <!-- 4-Stage Visual Progress Stepper -->
+    <!-- 6-Stage Visual Progress Stepper -->
     <div class="gov-card p-4 mb-4">
         <div class="text-muted text-uppercase fw-bold mb-3" style="font-size: 0.72rem; letter-spacing: 1px;">
-            <i class="bi bi-diagram-3 me-1"></i> 4-Stage Imprest Lifecycle Tracker
+            <i class="bi bi-diagram-3 me-1"></i> Imprest Approval &amp; Release Lifecycle Tracker
         </div>
 
         @php
             $isStep1Done = true;
-            $isStep2Done = in_array($imprest->status, ['certified', 'verified', 'issued']);
-            $isStep3Done = in_array($imprest->status, ['verified', 'issued']);
-            $isStep4Done = $imprest->status === 'issued';
+            $isStep2Done = in_array($imprest->status, ['certified', 'verified', 'ready_to_release', 'pending_release_approval', 'released', 'issued', 'approved']);
+            $isStep3Done = in_array($imprest->status, ['verified', 'ready_to_release', 'pending_release_approval', 'released', 'issued', 'approved']);
+            $isStep4Done = in_array($imprest->status, ['ready_to_release', 'pending_release_approval', 'released', 'issued', 'approved']);
+            $isStep5Done = in_array($imprest->status, ['pending_release_approval', 'released', 'issued', 'approved']);
+            $isStep6Done = in_array($imprest->status, ['issued', 'approved']);
             $isRejected  = $imprest->status === 'rejected';
         @endphp
 
-        <div class="row g-3 position-relative text-center">
+        <div class="row g-2 position-relative text-center">
             <!-- Step 1 -->
-            <div class="col-6 col-md-3">
-                <div class="p-3 rounded-3 h-100 {{ $isStep1Done ? 'bg-success-subtle border border-success' : 'bg-light border' }}">
-                    <div class="rounded-circle {{ $isStep1Done ? 'bg-success text-white' : 'bg-secondary text-white' }} d-inline-flex align-items-center justify-content-center mb-2" style="width: 36px; height: 36px;">
-                        <i class="bi {{ $isStep1Done ? 'bi-check-lg' : 'bi-1-circle' }} fs-5"></i>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="p-2 rounded-3 h-100 {{ $isStep1Done ? 'bg-success-subtle border border-success' : 'bg-light border' }}">
+                    <div class="rounded-circle {{ $isStep1Done ? 'bg-success text-white' : 'bg-secondary text-white' }} d-inline-flex align-items-center justify-content-center mb-1" style="width: 32px; height: 32px;">
+                        <i class="bi {{ $isStep1Done ? 'bi-check-lg' : 'bi-1-circle' }}"></i>
                     </div>
-                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.82rem;">1. Requested by User</h6>
-                    <small class="text-muted d-block" style="font-size: 0.72rem;">{{ $imprest->createdBy->name ?? 'Institute User' }}</small>
-                    <small class="text-success fw-semibold font-monospace" style="font-size: 0.7rem;">{{ $imprest->submitted_at ? \Carbon\Carbon::parse($imprest->submitted_at)->format('d M Y') : '' }}</small>
+                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.76rem;">1. Requested</h6>
+                    <small class="text-muted d-block text-truncate" style="font-size: 0.69rem;">{{ $imprest->createdBy->name ?? 'Institute User' }}</small>
+                    <small class="text-success fw-semibold font-monospace" style="font-size: 0.66rem;">{{ $imprest->submitted_at ? \Carbon\Carbon::parse($imprest->submitted_at)->format('d M Y') : '' }}</small>
                 </div>
             </div>
 
             <!-- Step 2 -->
-            <div class="col-6 col-md-3">
-                <div class="p-3 rounded-3 h-100 {{ $isStep2Done ? 'bg-success-subtle border border-success' : ($imprest->isSubmitted() ? 'bg-warning-subtle border border-warning' : 'bg-light border') }}">
-                    <div class="rounded-circle {{ $isStep2Done ? 'bg-success text-white' : ($imprest->isSubmitted() ? 'bg-warning text-dark' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-2" style="width: 36px; height: 36px;">
-                        <i class="bi {{ $isStep2Done ? 'bi-check-lg' : ($imprest->isSubmitted() ? 'bi-hourglass-split' : 'bi-2-circle') }} fs-5"></i>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="p-2 rounded-3 h-100 {{ $isStep2Done ? 'bg-success-subtle border border-success' : ($imprest->isSubmitted() ? 'bg-warning-subtle border border-warning' : 'bg-light border') }}">
+                    <div class="rounded-circle {{ $isStep2Done ? 'bg-success text-white' : ($imprest->isSubmitted() ? 'bg-warning text-dark' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-1" style="width: 32px; height: 32px;">
+                        <i class="bi {{ $isStep2Done ? 'bi-check-lg' : ($imprest->isSubmitted() ? 'bi-hourglass-split' : 'bi-2-circle') }}"></i>
                     </div>
-                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.82rem;">2. Institute Certified</h6>
+                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.76rem;">2. Certified</h6>
                     @if($imprest->certifiedBy)
-                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ $imprest->certifiedBy->name }}</small>
-                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.7rem;">{{ $imprest->certified_at ? $imprest->certified_at->format('d M Y, h:i A') : '' }}</small>
+                        <small class="text-muted d-block text-truncate" style="font-size: 0.69rem;">{{ $imprest->certifiedBy->name }}</small>
+                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.66rem;">{{ $imprest->certified_at ? $imprest->certified_at->format('d M Y') : '' }}</small>
                     @else
-                        <small class="text-muted d-block" style="font-size: 0.72rem;">Pending Institute Admin</small>
-                        <span class="badge bg-warning text-dark mt-1" style="font-size: 0.65rem;">Action Needed</span>
+                        <small class="text-muted d-block" style="font-size: 0.69rem;">Institute Admin</small>
+                        @if($imprest->isSubmitted())
+                            <span class="badge bg-warning text-dark mt-1" style="font-size: 0.62rem;">Pending</span>
+                        @endif
                     @endif
                 </div>
             </div>
 
             <!-- Step 3 -->
-            <div class="col-6 col-md-3">
-                <div class="p-3 rounded-3 h-100 {{ $isStep3Done ? 'bg-success-subtle border border-success' : ($imprest->isCertified() ? 'bg-info-subtle border border-info' : 'bg-light border') }}">
-                    <div class="rounded-circle {{ $isStep3Done ? 'bg-success text-white' : ($imprest->isCertified() ? 'bg-info text-white' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-2" style="width: 36px; height: 36px;">
-                        <i class="bi {{ $isStep3Done ? 'bi-check-lg' : ($imprest->isCertified() ? 'bi-calculator' : 'bi-3-circle') }} fs-5"></i>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="p-2 rounded-3 h-100 {{ $isStep3Done ? 'bg-success-subtle border border-success' : ($imprest->isCertified() ? 'bg-info-subtle border border-info' : 'bg-light border') }}">
+                    <div class="rounded-circle {{ $isStep3Done ? 'bg-success text-white' : ($imprest->isCertified() ? 'bg-info text-white' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-1" style="width: 32px; height: 32px;">
+                        <i class="bi {{ $isStep3Done ? 'bi-check-lg' : ($imprest->isCertified() ? 'bi-calculator' : 'bi-3-circle') }}"></i>
                     </div>
-                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.82rem;">3. Treasury Verified</h6>
+                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.76rem;">3. Verified</h6>
                     @if($imprest->verifiedBy)
-                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ $imprest->verifiedBy->name }}</small>
-                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.7rem;">{{ $imprest->verified_at ? $imprest->verified_at->format('d M Y, h:i A') : '' }}</small>
+                        <small class="text-muted d-block text-truncate" style="font-size: 0.69rem;">{{ $imprest->verifiedBy->name }}</small>
+                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.66rem;">{{ $imprest->verified_at ? $imprest->verified_at->format('d M Y') : '' }}</small>
                     @else
-                        <small class="text-muted d-block" style="font-size: 0.72rem;">Treasury Availability Check</small>
+                        <small class="text-muted d-block" style="font-size: 0.69rem;">Treasury User</small>
                         @if($imprest->isCertified())
-                            <span class="badge bg-info text-white mt-1" style="font-size: 0.65rem;">At Treasury</span>
+                            <span class="badge bg-info text-white mt-1" style="font-size: 0.62rem;">At Treasury</span>
                         @endif
                     @endif
                 </div>
             </div>
 
             <!-- Step 4 -->
-            <div class="col-6 col-md-3">
-                <div class="p-3 rounded-3 h-100 {{ $isStep4Done ? 'bg-success-subtle border border-success' : ($imprest->isVerified() ? 'bg-primary-subtle border border-primary' : 'bg-light border') }}">
-                    <div class="rounded-circle {{ $isStep4Done ? 'bg-success text-white' : ($imprest->isVerified() ? 'bg-primary text-white' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-2" style="width: 36px; height: 36px;">
-                        <i class="bi {{ $isStep4Done ? 'bi-cash-coin' : ($imprest->isVerified() ? 'bi-check2-circle' : 'bi-4-circle') }} fs-5"></i>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="p-2 rounded-3 h-100 {{ $isStep4Done ? 'bg-success-subtle border border-success' : ($imprest->isVerified() ? 'bg-primary-subtle border border-primary' : 'bg-light border') }}">
+                    <div class="rounded-circle {{ $isStep4Done ? 'bg-success text-white' : ($imprest->isVerified() ? 'bg-primary text-white' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-1" style="width: 32px; height: 32px;">
+                        <i class="bi {{ $isStep4Done ? 'bi-check-lg' : ($imprest->isVerified() ? 'bi-list-check' : 'bi-4-circle') }}"></i>
                     </div>
-                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.82rem;">4. Treasury Issued</h6>
-                    @if($imprest->approvedBy)
-                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ $imprest->approvedBy->name }}</small>
-                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.7rem;">{{ $imprest->approved_at ? $imprest->approved_at->format('d M Y, h:i A') : '' }}</small>
+                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.76rem;">4. Ready to Release</h6>
+                    @if($isStep4Done && $imprest->approvedBy)
+                        <small class="text-muted d-block text-truncate" style="font-size: 0.69rem;">{{ $imprest->approvedBy->name }}</small>
+                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.66rem;">{{ $imprest->approved_at ? $imprest->approved_at->format('d M Y') : '' }}</small>
                     @else
-                        <small class="text-muted d-block" style="font-size: 0.72rem;">Pending Treasury Admin</small>
+                        <small class="text-muted d-block" style="font-size: 0.69rem;">Treasury Admin</small>
                         @if($imprest->isVerified())
-                            <span class="badge bg-primary text-white mt-1" style="font-size: 0.65rem;">Ready to Issue</span>
+                            <span class="badge bg-primary text-white mt-1" style="font-size: 0.62rem;">Approval Needed</span>
+                        @endif
+                    @endif
+                </div>
+            </div>
+
+            <!-- Step 5 -->
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="p-2 rounded-3 h-100 {{ $isStep5Done ? 'bg-success-subtle border border-success' : ($imprest->isReadyToRelease() ? 'bg-info-subtle border border-info' : 'bg-light border') }}">
+                    <div class="rounded-circle {{ $isStep5Done ? 'bg-success text-white' : ($imprest->isReadyToRelease() ? 'bg-info text-white' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-1" style="width: 32px; height: 32px;">
+                        <i class="bi {{ $isStep5Done ? 'bi-check-lg' : ($imprest->isReadyToRelease() ? 'bi-credit-card-2-front' : 'bi-5-circle') }}"></i>
+                    </div>
+                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.76rem;">5. Cheque Submitted</h6>
+                    @if($imprest->releaseSubmittedBy)
+                        <small class="text-muted d-block text-truncate" style="font-size: 0.69rem;">{{ $imprest->release_cheque_number }}</small>
+                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.66rem;">{{ $imprest->release_cheque_date ? $imprest->release_cheque_date->format('d M Y') : '' }}</small>
+                    @else
+                        <small class="text-muted d-block" style="font-size: 0.69rem;">Treasury User</small>
+                        @if($imprest->isReadyToRelease())
+                            <span class="badge bg-info text-white mt-1" style="font-size: 0.62rem;">Enter Cheque</span>
+                        @endif
+                    @endif
+                </div>
+            </div>
+
+            <!-- Step 6 -->
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="p-2 rounded-3 h-100 {{ $isStep6Done ? 'bg-success-subtle border border-success' : (($imprest->isPendingReleaseApproval() || $imprest->isReleasedPendingReceipt()) ? 'bg-warning-subtle border border-warning' : 'bg-light border') }}">
+                    <div class="rounded-circle {{ $isStep6Done ? 'bg-success text-white' : (($imprest->isPendingReleaseApproval() || $imprest->isReleasedPendingReceipt()) ? 'bg-warning text-dark' : 'bg-secondary text-white') }} d-inline-flex align-items-center justify-content-center mb-1" style="width: 32px; height: 32px;">
+                        <i class="bi {{ $isStep6Done ? 'bi-cash-coin' : ($imprest->isReleasedPendingReceipt() ? 'bi-receipt-cutoff' : ($imprest->isPendingReleaseApproval() ? 'bi-patch-check' : 'bi-6-circle')) }}"></i>
+                    </div>
+                    <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.76rem;">6. Released &amp; Received</h6>
+                    @if($isStep6Done)
+                        <small class="text-muted d-block text-truncate" style="font-size: 0.69rem;">{{ $imprest->receipt_number ?: ($imprest->releaseApprovedBy->name ?? $imprest->approvedBy->name ?? 'Received') }}</small>
+                        <small class="text-success fw-semibold font-monospace" style="font-size: 0.66rem;">{{ ($imprest->received_date ?? $imprest->release_approved_at ?? $imprest->approved_at)?->format('d M Y') }}</small>
+                    @elseif($imprest->isReleasedPendingReceipt())
+                        <small class="text-muted d-block" style="font-size: 0.69rem;">Institute User</small>
+                        <span class="badge bg-warning text-dark mt-1" style="font-size: 0.62rem;">Enter Receipt</span>
+                    @else
+                        <small class="text-muted d-block" style="font-size: 0.69rem;">Treasury Admin</small>
+                        @if($imprest->isPendingReleaseApproval())
+                            <span class="badge bg-warning text-dark mt-1" style="font-size: 0.62rem;">Approve Release</span>
                         @endif
                     @endif
                 </div>
@@ -363,28 +408,35 @@
                 $instHeadNo = $imprest->institution->head_no ?? $imprest->institution->vote_code;
                 $remMonths = $evaluation['remaining_months'] ?? max(1, 13 - (int) ($imprest->month ?: date('n')));
                 $isTreasuryViewer = $user->isTreasuryUser() || $user->isTreasuryAdmin();
-                $canAdjustItems = $imprest->isCertified() && $isTreasuryViewer && $imprest->items->isNotEmpty();
+                $canTreasuryUserAdjust = $imprest->isCertified() && $user->canVerifyImprest() && $imprest->items->isNotEmpty();
+                $canTreasuryAdminAdjust = $imprest->isVerified() && $user->isTreasuryAdmin() && $imprest->items->isNotEmpty();
+                $canAdjustItems = $canTreasuryUserAdjust || $canTreasuryAdminAdjust;
+                $hasItemApprovals = $imprest->items->contains(fn($it) => $it->approved_amount !== null);
                 $hasItemRecommendations = $imprest->items->contains(fn($it) => $it->recommended_amount !== null);
-                $showRecommendedCol = $canAdjustItems || $hasItemRecommendations;
+                $showRecommendedCol = $canAdjustItems || $hasItemRecommendations || $hasItemApprovals;
                 $isWithinLimit = $evaluation['is_within_monthly_limit'] ?? true;
                 $auditsByItemId = collect($evaluation['item_audits'] ?? [])->keyBy('item_id');
                 $initialTotalRecommended = $imprest->items->isNotEmpty()
-                    ? (float) $imprest->items->sum(fn($it) => $it->recommended_amount !== null ? (float) $it->recommended_amount : (float) $it->requested_amount)
-                    : (float) ($imprest->recommended_amount ?? $evaluation['recommended_amount'] ?? $imprest->requested_amount);
+                    ? (float) $imprest->items->sum(fn($it) => $it->approved_amount !== null
+                        ? (float) $it->approved_amount
+                        : ($it->recommended_amount !== null ? (float) $it->recommended_amount : (float) $it->requested_amount))
+                    : (float) ($imprest->approved_amount ?? $imprest->recommended_amount ?? $evaluation['recommended_amount'] ?? $imprest->requested_amount);
             @endphp
 
             @if($imprest->items->isNotEmpty())
                 <!-- Card 1B: Formal Accounting Schedule of Requested Imprest Items -->
                 <div class="gov-card p-4 mb-4">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-column flex-sm-row align-items-sm-start justify-content-between gap-2 pb-3 mb-3 border-bottom">
+                        <div class="d-flex align-items-start gap-2 flex-grow-1" style="min-width: 0;">
                             <div class="rounded-circle bg-light border text-dark d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
                                 <i class="bi bi-journal-text fs-5" style="color: #0e2942;"></i>
                             </div>
-                            <div>
+                            <div style="min-width: 0;">
                                 <h6 class="fw-bold text-dark mb-0">Requested Imprest Items ({{ $imprest->request_type_label }})</h6>
-                                <small class="text-muted">
-                                    @if($canAdjustItems)
+                                <small class="text-muted d-block">
+                                    @if($canTreasuryAdminAdjust)
+                                        Click any item to inspect its accounting schedule; adjust approved item amounts below before adding to Ready to Release list.
+                                    @elseif($canTreasuryUserAdjust)
                                         Click any item to inspect its accounting schedule &amp; monthly limit; adjust individual amounts below before verifying.
                                     @elseif($isTreasuryViewer)
                                         Click any item to inspect its accounting schedule &amp; monthly limit check
@@ -394,7 +446,7 @@
                                 </small>
                             </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto text-nowrap">
                             @if($imprest->items->count() > 1)
                                 <button type="button" id="toggleAllItemAuditsBtn" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.74rem;">
                                     <i class="bi bi-arrows-expand me-1"></i>Expand All
@@ -413,7 +465,17 @@
                                     <th class="text-end">Balance Allocation</th>
                                     <th class="text-end">Requested Amount</th>
                                     @if($showRecommendedCol)
-                                        <th class="text-end" style="min-width: 150px;">{{ $canAdjustItems ? 'Adjusted / Rec. (LKR)' : 'Recommended' }}</th>
+                                        <th class="text-end" style="min-width: 150px;">
+                                            @if($canTreasuryAdminAdjust)
+                                                Approved / Adj. (LKR)
+                                            @elseif($canTreasuryUserAdjust)
+                                                Adjusted / Rec. (LKR)
+                                            @elseif($hasItemApprovals)
+                                                Approved
+                                            @else
+                                                Recommended
+                                            @endif
+                                        </th>
                                     @endif
                                     <th>Remarks</th>
                                     <th class="text-center" style="width: 32px;"></th>
@@ -426,13 +488,17 @@
                                         $itemWithinLimit = $audit ? $audit['is_within_monthly_limit'] : true;
                                         $limitDiff = $audit ? (float) $audit['monthly_limit_variance'] : 0;
                                         $collapseId = 'item-audit-' . $item->id;
-                                        $itemInitialRec = old("item_recommended_amounts.{$item->id}", $item->recommended_amount !== null ? (float) $item->recommended_amount : (float) $item->requested_amount);
+                                        $itemFallbackRec = $item->approved_amount !== null
+                                            ? (float) $item->approved_amount
+                                            : ($item->recommended_amount !== null ? (float) $item->recommended_amount : (float) $item->requested_amount);
+                                        $itemInitialRec = $canTreasuryAdminAdjust
+                                            ? old("item_approved_amounts.{$item->id}", $itemFallbackRec)
+                                            : old("item_recommended_amounts.{$item->id}", $itemFallbackRec);
                                     @endphp
                                     <tr class="imprest-item-trigger"
                                         role="button"
                                         tabindex="0"
-                                        data-bs-toggle="collapse"
-                                        data-bs-target="#{{ $collapseId }}"
+                                        data-collapse-target="#{{ $collapseId }}"
                                         aria-expanded="false"
                                         aria-controls="{{ $collapseId }}"
                                         title="Click to inspect accounting schedule">
@@ -455,21 +521,31 @@
                                             LKR {{ number_format($item->requested_amount, 2) }}
                                         </td>
                                         @if($showRecommendedCol)
-                                            <td class="text-end" onclick="event.stopPropagation();">
+                                            <td class="text-end item-adjust-cell" style="cursor: default;">
                                                 @if($canAdjustItems)
-                                                    <input type="number"
-                                                           step="0.01"
-                                                           min="0"
+                                                    @php
+                                                        $formattedInitialRec = number_format((float) str_replace(',', '', (string) $itemInitialRec), 2, '.', ',');
+                                                    @endphp
+                                                    <input type="text"
+                                                           inputmode="decimal"
+                                                           autocomplete="off"
                                                            class="form-control form-control-sm text-end font-monospace fw-bold ms-auto item-adjust-input"
                                                            data-item-id="{{ $item->id }}"
                                                            data-requested="{{ (float) $item->requested_amount }}"
                                                            data-balance="{{ $audit ? (float) $audit['balance_allocation'] : (float) $item->available_balance }}"
                                                            data-limit="{{ $audit ? (float) $audit['imprest_limit_per_month'] : 0 }}"
                                                            data-released-month="{{ $audit ? (float) $audit['released_this_month'] : 0 }}"
-                                                           value="{{ number_format((float) $itemInitialRec, 2, '.', '') }}"
+                                                           data-committed-value="{{ $formattedInitialRec }}"
+                                                           value="{{ $formattedInitialRec }}"
+                                                           placeholder="{{ $formattedInitialRec }}"
+                                                           title="Click to re-enter full adjusted amount"
                                                            aria-label="Adjusted recommended amount for {{ $item->item_name }}">
                                                 @else
-                                                    @php $recVal = $item->recommended_amount !== null ? (float) $item->recommended_amount : (float) $item->requested_amount; @endphp
+                                                    @php
+                                                        $recVal = $item->approved_amount !== null
+                                                            ? (float) $item->approved_amount
+                                                            : ($item->recommended_amount !== null ? (float) $item->recommended_amount : (float) $item->requested_amount);
+                                                    @endphp
                                                     <span class="font-monospace fw-bold {{ abs($recVal - (float) $item->requested_amount) > 0.005 ? 'text-primary' : 'text-dark' }}">
                                                         LKR {{ number_format($recVal, 2) }}
                                                     </span>
@@ -524,7 +600,7 @@
                                                                         <td class="acct-amt acct-deduct">({{ number_format($audit['released_up_to_now'], 2) }})</td>
                                                                     </tr>
                                                                     <tr class="acct-subtotal-row">
-                                                                        <td>Balance Allocation</td>
+                                                                        <td>Balance Allocation <span class="text-muted small fw-normal">(Net Allocation &minus; Imprest Released up to now)</span></td>
                                                                         <td class="acct-amt">{{ number_format($audit['balance_allocation'], 2) }}</td>
                                                                     </tr>
                                                                     <tr>
@@ -670,7 +746,7 @@
                                 <td class="acct-amt acct-deduct">({{ number_format($evaluation['total_issued'], 2) }})</td>
                             </tr>
                             <tr class="acct-subtotal-row">
-                                <td>Total Balance Allocation</td>
+                                <td>Total Balance Allocation <span class="text-muted small fw-normal">(Net Allocation &minus; Imprest Released up to now)</span></td>
                                 <td class="acct-amt">{{ number_format($evaluation['available_balance'], 2) }}</td>
                             </tr>
                             <tr>
@@ -775,7 +851,7 @@
                         </div>
                     </div>
 
-                    @if($user->isInstituteAdmin() || $user->isTreasuryAdmin())
+                    @if($user->canCertifyImprest() && (int) $user->institution_id === (int) $imprest->institution_id)
                         <p class="text-muted mb-3" style="font-size: 0.82rem;">
                             As Institute {{ $user->designation ?: 'Admin' }}, verify that this requisition aligns with the departmental procurement and operational plan before forwarding to Northern Provincial Treasury.
                         </p>
@@ -830,7 +906,7 @@
                         <small class="text-muted mt-1 d-block">By: {{ $imprest->certifiedBy->name ?? 'Admin' }} on {{ $imprest->certified_at ? $imprest->certified_at->format('d M Y, h:i A') : '' }}</small>
                     </div>
 
-                    @if($user->isTreasuryUser() || $user->isTreasuryAdmin())
+                    @if($user->canVerifyImprest())
                         <form action="{{ route('imprests.verify', $imprest) }}" method="POST" id="verifyImprestForm">
                             @csrf
                             @if($imprest->items->isNotEmpty())
@@ -852,13 +928,17 @@
                                 </label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light fw-bold">LKR</span>
-                                    <input type="number"
-                                           step="0.01"
-                                           min="0"
+                                    @php
+                                        $rawRecDisplay = old('recommended_amount', $canAdjustItems ? $initialTotalRecommended : $evaluation['recommended_amount']);
+                                        $formattedRecDisplay = number_format((float) str_replace(',', '', (string) $rawRecDisplay), 2, '.', ',');
+                                    @endphp
+                                    <input type="text"
+                                           inputmode="decimal"
+                                           autocomplete="off"
                                            name="recommended_amount"
                                            id="recommended_amount"
-                                           class="form-control font-monospace fw-bold {{ $canAdjustItems ? 'bg-light' : '' }}"
-                                           value="{{ old('recommended_amount', $canAdjustItems ? number_format($initialTotalRecommended, 2, '.', '') : $evaluation['recommended_amount']) }}"
+                                           class="form-control font-monospace fw-bold {{ $canAdjustItems ? 'bg-light' : 'js-comma-amount' }}"
+                                           value="{{ $formattedRecDisplay }}"
                                            {{ $canAdjustItems ? 'readonly' : '' }}
                                            required>
                                 </div>
@@ -880,7 +960,7 @@
                                           rows="3"
                                           class="form-control"
                                           placeholder="State findings on allocation availability, past imprest settlement status, and justification..."
-                                          required>{{ old('verifier_remarks', $evaluation['is_sufficient'] ? 'Allocation verified against Treasury ledger' . ($imprest->vote ? ' under Vote ' . $imprest->vote->number : '') . '. Adequate uncommitted balance available. Recommended in full for Treasury Admin issue.' : 'Warning: Requested amount exceeds available balance. Recommend partial disbursement.') }}</textarea>
+                                          required>{{ old('verifier_remarks') }}</textarea>
                             </div>
 
                             <div class="d-flex gap-2">
@@ -901,16 +981,16 @@
                 </div>
             @endif
 
-            <!-- Stage 3 Status Note: Treasury Admin Issue -->
+            <!-- Stage 4: Treasury Admin Approval with Adjustment -> Add to Ready to Release List -->
             @if($imprest->isVerified())
-                <div class="gov-card p-4 mb-4 border-start border-4 border-primary" id="issue-section">
+                <div class="gov-card p-4 mb-4 border-start border-4 border-primary" id="approve-release-section">
                     <div class="d-flex align-items-center gap-2 pb-3 mb-3 border-bottom">
                         <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                            <i class="bi bi-shield-check fs-5"></i>
+                            <i class="bi bi-list-check fs-5"></i>
                         </div>
                         <div>
-                            <h6 class="fw-bold text-dark mb-0">Stage 4: Treasury Admin Issuance</h6>
-                            <small class="text-muted">Executive authorization &amp; bank settlement</small>
+                            <h6 class="fw-bold text-dark mb-0">Stage 4: Treasury Admin Approval</h6>
+                            <small class="text-muted">Approve with optional adjustment &amp; add to Ready to Release list</small>
                         </div>
                     </div>
 
@@ -924,76 +1004,58 @@
                     </div>
 
                     @if($user->isTreasuryAdmin())
-                        <form action="{{ route('imprests.issue', $imprest) }}" method="POST">
+                        <form action="{{ route('imprests.approve-for-release', $imprest) }}" method="POST" id="approveForReleaseForm">
                             @csrf
+                            @if($imprest->items->isNotEmpty())
+                                @foreach($imprest->items as $item)
+                                    @php
+                                        $hiddenAppVal = old("item_approved_amounts.{$item->id}", $item->approved_amount !== null ? (float) $item->approved_amount : ($item->recommended_amount !== null ? (float) $item->recommended_amount : (float) $item->requested_amount));
+                                    @endphp
+                                    <input type="hidden"
+                                           name="item_approved_amounts[{{ $item->id }}]"
+                                           class="item-app-hidden"
+                                           data-item-id="{{ $item->id }}"
+                                           value="{{ number_format((float) str_replace(',', '', (string) $hiddenAppVal), 2, '.', '') }}">
+                                @endforeach
+                            @endif
+
                             <div class="mb-3">
-                                <label for="released_amount" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                    Final Released Amount (LKR) <span class="text-danger">*</span>
+                                <label for="approved_amount" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                    Approved Imprest Amount (LKR) <span class="text-danger">*</span>
                                 </label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light fw-bold">LKR</span>
-                                    <input type="number"
-                                           step="0.01"
-                                           min="1"
-                                           name="released_amount"
-                                           id="released_amount"
-                                           class="form-control font-monospace fs-5 text-success fw-bold"
-                                           value="{{ old('released_amount', $imprest->recommended_amount ?? $imprest->requested_amount) }}"
+                                    @php
+                                        $rawAppDisplay = old('approved_amount', $canTreasuryAdminAdjust ? $initialTotalRecommended : ($imprest->recommended_amount ?? $imprest->requested_amount));
+                                        $formattedAppDisplay = number_format((float) str_replace(',', '', (string) $rawAppDisplay), 2, '.', ',');
+                                    @endphp
+                                    <input type="text"
+                                           inputmode="decimal"
+                                           autocomplete="off"
+                                           name="approved_amount"
+                                           id="approved_amount"
+                                           class="form-control font-monospace fs-5 text-success fw-bold {{ $canTreasuryAdminAdjust ? 'bg-light' : 'js-comma-amount' }}"
+                                           value="{{ $formattedAppDisplay }}"
+                                           {{ $canTreasuryAdminAdjust ? 'readonly' : '' }}
                                            required>
                                 </div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="payment_method" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                    Payment / Transfer Method <span class="text-danger">*</span>
-                                </label>
-                                <select name="payment_method" id="payment_method" class="form-select form-select-sm" required>
-                                    <option value="Electronic Fund Transfer (EFT)" selected>Electronic Fund Transfer (EFT / SLIPS)</option>
-                                    <option value="Treasury Cheque">Treasury Government Cheque</option>
-                                    <option value="Direct Bank Transfer">Direct Bank Settlement</option>
-                                </select>
-                            </div>
-
-                            <div class="row g-2 mb-3">
-                                <div class="col-md-6">
-                                    <label for="bank_name" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                        Destination Bank <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="text" name="bank_name" id="bank_name" class="form-control form-control-sm" value="{{ old('bank_name', $imprest->institution->bank_name ?: 'Bank of Ceylon') }}" required>
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="account_number" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                        Account Number <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="text" name="account_number" id="account_number" class="form-control form-control-sm font-monospace" value="{{ old('account_number', $imprest->institution->account_number ?: '7040001234') }}" required>
-                                </div>
-                            </div>
-
-                            <div class="row g-2 mb-3">
-                                <div class="col-md-6">
-                                    <label for="payment_reference" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                        Payment Reference / Voucher
-                                    </label>
-                                    <input type="text" name="payment_reference" id="payment_reference" class="form-control form-control-sm font-monospace" value="{{ old('payment_reference', 'IMP-PAY/' . $imprest->financialYear->year . '/' . str_pad($imprest->id, 4, '0', STR_PAD_LEFT)) }}">
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="released_at" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                        Disbursement Date <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="date" name="released_at" id="released_at" class="form-control form-control-sm" value="{{ date('Y-m-d') }}" required>
-                                </div>
+                                @if($canTreasuryAdminAdjust)
+                                    <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">
+                                        Auto-calculated from individual approved item adjustments in the table on the left.
+                                    </small>
+                                @endif
                             </div>
 
                             <div class="mb-3">
                                 <label for="admin_remarks" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
-                                    Treasury Admin Remarks
+                                    Treasury Admin Approval Remarks <span class="text-muted">(Optional)</span>
                                 </label>
-                                <textarea name="admin_remarks" id="admin_remarks" rows="2" class="form-control form-control-sm" placeholder="e.g. Sanctioned and disbursed from Provincial Treasury Main Account."></textarea>
+                                <textarea name="admin_remarks" id="admin_remarks" rows="2" class="form-control form-control-sm" placeholder="Enter approval remarks or adjustment note...">{{ old('admin_remarks') }}</textarea>
                             </div>
 
                             <div class="d-flex gap-2">
                                 <button type="submit" class="btn btn-success fw-bold w-100 py-2">
-                                    <i class="bi bi-cash-stack me-1"></i> Issue Imprest &amp; Authorize Payment
+                                    <i class="bi bi-check2-square me-1"></i> Approve &amp; Add to Ready to Release List
                                 </button>
                                 <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rejectModal">
                                     <i class="bi bi-x-circle"></i>
@@ -1003,7 +1065,238 @@
                     @else
                         <div class="alert alert-primary py-3 mb-0" style="font-size: 0.82rem;">
                             <i class="bi bi-clock-history me-1"></i>
-                            <strong>Verified &amp; Ready for Issuance:</strong> Fund availability has been confirmed. Awaiting final executive authorization by the <strong>Provincial Treasury Administrator</strong>.
+                            <strong>Verified by Treasury:</strong> Fund availability has been confirmed. Awaiting approval by the <strong>Provincial Treasury Administrator</strong> to add to the Ready to Release list.
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            <!-- Stage 5: Ready to Release Queue (Treasury User enters Cheque No & Date -> Submit for Release Approval) -->
+            @if($imprest->isReadyToRelease())
+                <div class="gov-card p-4 mb-4 border-start border-4 border-info" id="ready-release-section">
+                    <div class="d-flex align-items-center gap-2 pb-3 mb-3 border-bottom">
+                        <div class="rounded-circle bg-info-subtle text-info d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                            <i class="bi bi-credit-card-2-front fs-5"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0">Stage 5: Ready to Release Queue</h6>
+                            <small class="text-muted">Treasury User cheque entry &amp; submission for release approval</small>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-light border p-2 mb-3" style="font-size: 0.8rem;">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong>Treasury Admin Approved Amount:</strong>
+                            <span class="font-monospace fw-bold text-success fs-6">LKR {{ number_format($imprest->effective_approved_amount, 2) }}</span>
+                        </div>
+                        @if($imprest->admin_remarks)
+                            <div class="text-muted fst-italic mt-1">"{{ $imprest->admin_remarks }}"</div>
+                        @endif
+                        <small class="text-muted d-block mt-1">Approved by {{ $imprest->approvedBy->name ?? 'Treasury Admin' }} on {{ $imprest->approved_at ? $imprest->approved_at->format('d M Y, h:i A') : '-' }}</small>
+                    </div>
+
+                    @if($user->canVerifyImprest())
+                        <form action="{{ route('imprests.release.submit') }}" method="POST">
+                            @csrf
+                            <input type="hidden" name="selected_ids[]" value="{{ $imprest->id }}">
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <label for="single_cheque_number" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                        Cheque Number <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text"
+                                           name="cheque_numbers[{{ $imprest->id }}]"
+                                           id="single_cheque_number"
+                                           class="form-control form-control-sm font-monospace"
+                                           value="{{ old("cheque_numbers.{$imprest->id}") }}"
+                                           placeholder="e.g. CHQ-2026-001"
+                                           required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="single_cheque_date" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                        Cheque Date <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="date"
+                                           name="cheque_dates[{{ $imprest->id }}]"
+                                           id="single_cheque_date"
+                                           class="form-control form-control-sm"
+                                           value="{{ old("cheque_dates.{$imprest->id}", date('Y-m-d')) }}"
+                                           required>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="single_release_remarks" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                    Release Remarks <span class="text-muted">(Optional)</span>
+                                </label>
+                                <textarea name="release_remarks" id="single_release_remarks" rows="2" class="form-control form-control-sm" placeholder="Optional note for Treasury Admin release approval...">{{ old('release_remarks') }}</textarea>
+                            </div>
+
+                            <div class="d-grid gap-2">
+                                <button type="submit" class="btn btn-warning text-dark fw-bold py-2">
+                                    <i class="bi bi-send-check-fill me-1"></i> Submit for Release Approval
+                                </button>
+                                <a href="{{ route('imprests.ready-to-release', ['tab' => 'ready']) }}" class="btn btn-outline-primary btn-sm">
+                                    <i class="bi bi-list-check me-1"></i> Open Full Ready to Release List (Batch Select)
+                                </a>
+                            </div>
+                        </form>
+                    @else
+                        <div class="alert alert-info py-3 mb-0" style="font-size: 0.82rem;">
+                            <i class="bi bi-hourglass-split me-1"></i>
+                            <strong>In Ready to Release List:</strong> Approved by Treasury Admin. Waiting for <strong>Treasury User</strong> to enter cheque details and submit for final release approval.
+                            @if($user->isCentralTreasury())
+                                <div class="mt-2">
+                                    <a href="{{ route('imprests.ready-to-release', ['tab' => 'ready']) }}" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-list-check me-1"></i> View Ready to Release List
+                                    </a>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            <!-- Stage 6: Pending Final Release Approval (Treasury Admin Approves Release -> Credits Institute Received Imprest) -->
+            @if($imprest->isPendingReleaseApproval())
+                <div class="gov-card p-4 mb-4 border-start border-4 border-warning" id="final-release-section">
+                    <div class="d-flex align-items-center gap-2 pb-3 mb-3 border-bottom">
+                        <div class="rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                            <i class="bi bi-patch-check-fill fs-5"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0">Stage 6: Final Release Approval</h6>
+                            <small class="text-muted">Treasury Admin approval credits Institution Received Imprest</small>
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded-3 bg-light border mb-3" style="font-size: 0.82rem;">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Release Amount:</span>
+                            <strong class="font-monospace text-success fs-6">LKR {{ number_format($imprest->effective_approved_amount, 2) }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Cheque Number:</span>
+                            <span class="badge bg-success text-white mt-1" style="font-size: 0.70rem;">{{ $imprest->release_cheque_number }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Cheque Date:</span>
+                            <strong class="text-dark">{{ $imprest->release_cheque_date ? $imprest->release_cheque_date->format('d M Y') : '-' }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span class="text-muted">Submitted By:</span>
+                            <span class="text-dark">{{ $imprest->releaseSubmittedBy->name ?? 'Treasury User' }}</span>
+                        </div>
+                        @if($imprest->release_remarks)
+                            <div class="mt-2 pt-2 border-top text-muted fst-italic">"{{ $imprest->release_remarks }}"</div>
+                        @endif
+                    </div>
+
+                    @if($user->isTreasuryAdmin())
+                        <form action="{{ route('imprests.approve-release', $imprest) }}" method="POST" class="mb-2">
+                            @csrf
+                            <div class="mb-3">
+                                <label for="release_admin_remarks" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                    Final Release Remarks <span class="text-muted">(Optional)</span>
+                                </label>
+                                <textarea name="admin_remarks" id="release_admin_remarks" rows="2" class="form-control form-control-sm" placeholder="Optional remarks upon approving release..."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-success fw-bold w-100 py-2">
+                                <i class="bi bi-check2-all me-1"></i> Approve Release &amp; Credit Institute
+                            </button>
+                        </form>
+                        <form action="{{ route('imprests.return-release', $imprest) }}" method="POST" onsubmit="return confirm('Return this request to Ready to Release queue to correct cheque details?');">
+                            @csrf
+                            <button type="submit" class="btn btn-outline-secondary btn-sm w-100">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i> Return to Ready to Release Queue
+                            </button>
+                        </form>
+                    @else
+                        <div class="alert alert-warning py-3 mb-0" style="font-size: 0.82rem;">
+                            <i class="bi bi-clock-history me-1"></i>
+                            <strong>Pending Final Release Approval:</strong> Cheque <strong>{{ $imprest->release_cheque_number }}</strong> has been submitted by Treasury User and is awaiting final approval by <strong>Treasury Admin</strong>.
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            <!-- Stage 7: Institute User Receipt Acknowledgement (Receipt Number & Received Date) -->
+            @if($imprest->isReleasedPendingReceipt())
+                @php
+                    $relDist = $imprest->distributions->last();
+                    $relAmtDisplay = $relDist ? (float) $relDist->released_amount : $imprest->effective_approved_amount;
+                    $relChequeNo = $imprest->release_cheque_number ?: ($relDist?->payment_reference ?: '-');
+                    $relChequeDate = $imprest->release_cheque_date ?: $relDist?->released_at;
+                @endphp
+                <div class="gov-card p-4 mb-4 border-start border-4 border-warning" id="acknowledge-receipt-section">
+                    <div class="d-flex align-items-center gap-2 pb-3 mb-3 border-bottom">
+                        <div class="rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                            <i class="bi bi-receipt-cutoff fs-5"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0">Institute Receipt Acknowledgement</h6>
+                            <small class="text-muted">Enter Receipt Number &amp; Received Date to credit this imprest</small>
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded-3 bg-light border mb-3" style="font-size: 0.82rem;">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Treasury Released Amount:</span>
+                            <strong class="font-monospace text-primary fs-6">LKR {{ number_format($relAmtDisplay, 2) }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Cheque Number:</span>
+                            <span class="badge bg-dark font-monospace">{{ $relChequeNo }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span class="text-muted">Cheque Date:</span>
+                            <strong class="text-dark">{{ $relChequeDate ? \Carbon\Carbon::parse($relChequeDate)->format('d M Y') : '-' }}</strong>
+                        </div>
+                    </div>
+
+                    @if($user->canRequestImprest() && (int) $user->institution_id === (int) $imprest->institution_id)
+                        <form action="{{ route('imprests.acknowledge-receipt', $imprest) }}" method="POST">
+                            @csrf
+                            <input type="hidden" name="redirect_to" value="show">
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <label for="receipt_number" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                        Official Receipt Number <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text"
+                                           name="receipt_number"
+                                           id="receipt_number"
+                                           class="form-control form-control-sm font-monospace"
+                                           value="{{ old('receipt_number') }}"
+                                           placeholder="e.g. RCPT-2026-001"
+                                           required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="received_date" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                        Received Date <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="date"
+                                           name="received_date"
+                                           id="received_date"
+                                           class="form-control form-control-sm"
+                                           value="{{ old('received_date', date('Y-m-d')) }}"
+                                           required>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="receipt_remarks" class="form-label fw-semibold text-dark" style="font-size: 0.82rem;">
+                                    Receipt Remarks <span class="text-muted">(Optional)</span>
+                                </label>
+                                <textarea name="receipt_remarks" id="receipt_remarks" rows="2" class="form-control form-control-sm" placeholder="Optional acknowledgement remarks...">{{ old('receipt_remarks') }}</textarea>
+                            </div>
+                            <button type="submit" class="btn btn-success fw-bold w-100 py-2">
+                                <i class="bi bi-check2-circle me-1"></i> Confirm Receipt &amp; Add to Institute Imprest
+                            </button>
+                        </form>
+                    @else
+                        <div class="alert alert-warning py-3 mb-0" style="font-size: 0.82rem;">
+                            <i class="bi bi-hourglass-split me-1"></i>
+                            <strong>Awaiting Institute Receipt:</strong> Released by Treasury Admin (Cheque <strong>{{ $relChequeNo }}</strong>). Waiting for <strong>Institute User</strong> to enter the Receipt Number &amp; Received Date before crediting to the institution.
                         </div>
                     @endif
                 </div>
@@ -1051,7 +1344,18 @@
 
                         <div class="text-muted" style="font-size: 0.8rem;">
                             <div><i class="bi bi-credit-card me-1 text-primary"></i>Method: <strong>{{ $dist->payment_method }}</strong></div>
-                            <div><i class="bi bi-person-check me-1 text-success"></i>Issued By: <strong>{{ $imprest->approvedBy->name ?? 'Treasury Admin' }}</strong> on {{ $imprest->approved_at ? $imprest->approved_at->format('d M Y, h:i A') : '' }}</div>
+                            <div><i class="bi bi-person-check me-1 text-success"></i>Issued By: <strong>{{ $imprest->releaseApprovedBy->name ?? $imprest->approvedBy->name ?? 'Treasury Admin' }}</strong> on {{ ($imprest->release_approved_at ?? $imprest->approved_at)?->format('d M Y, h:i A') ?? '' }}</div>
+                            @if($imprest->receipt_number)
+                                <div class="mt-1 pt-1 border-top">
+                                    <i class="bi bi-receipt me-1 text-success"></i>Institute Receipt No: <strong class="font-monospace text-dark">{{ $imprest->receipt_number }}</strong>
+                                    @if($imprest->received_date)
+                                        &bull; Received Date: <strong>{{ $imprest->received_date->format('d M Y') }}</strong>
+                                    @endif
+                                    @if($imprest->receivedBy)
+                                        <div class="small">Acknowledged By: <strong>{{ $imprest->receivedBy->name }}</strong></div>
+                                    @endif
+                                </div>
+                            @endif
                             @if($imprest->admin_remarks)
                                 <div class="mt-1 bg-light p-2 rounded fst-italic">"{{ $imprest->admin_remarks }}"</div>
                             @endif
@@ -1078,8 +1382,42 @@
                                     {{ $item->acted_at ? \Carbon\Carbon::parse($item->acted_at)->format('d M Y, h:i A') : '' }}
                                 </div>
                                 @if($item->comment)
+                                    @php
+                                        $displayComment = $item->comment;
+                                        $actorDesignation = $item->approver?->designation;
+                                        if ($actorDesignation) {
+                                            $displayComment = str_replace(
+                                                ['Certified by Institute Admin', 'by institute user', 'Treasury Admin issued'],
+                                                ['Certified by Institute ' . $actorDesignation, 'by Institute ' . $actorDesignation, $actorDesignation . ' issued'],
+                                                $displayComment
+                                            );
+                                        }
+                                        if ($item->action === 'verify') {
+                                            if (str_starts_with($displayComment, 'Treasury availability verified:')) {
+                                                $histBalance = $imprest->available_balance_at_verification ?? ($evaluation['available_balance'] ?? 0);
+                                                $histRec = $imprest->recommended_amount ?? $imprest->requested_amount;
+                                                $histLimitText = ($evaluation['is_within_monthly_limit'] ?? true) ? 'Within Monthly Limit' : 'Exceeds Monthly Limit';
+                                                $histRemarks = trim((string) ($imprest->verifier_remarks ?? ''));
+                                                $displayComment = sprintf(
+                                                    'Budget availability verified: Balance Allocation LKR %s. Requested Amount: LKR %s. Adjusted / Recommended Amount: LKR %s (%s).%s',
+                                                    number_format((float) $histBalance, 2),
+                                                    number_format((float) $imprest->requested_amount, 2),
+                                                    number_format((float) $histRec, 2),
+                                                    $histLimitText,
+                                                    $histRemarks !== '' ? ' Remarks: ' . $histRemarks : ''
+                                                );
+                                            }
+                                            if (!$isTreasuryViewer) {
+                                                $displayComment = str_replace(
+                                                    [' (Within Monthly Limit)', ' (Exceeds Monthly Limit)'],
+                                                    '',
+                                                    $displayComment
+                                                );
+                                            }
+                                        }
+                                    @endphp
                                     <div class="text-dark bg-light p-2 rounded mt-1" style="font-size: 0.78rem;">
-                                        {{ $item->comment }}
+                                        {{ $displayComment }}
                                     </div>
                                 @endif
                             </div>
@@ -1134,12 +1472,34 @@ document.addEventListener('DOMContentLoaded', function () {
     const toggleAllBtn = document.getElementById('toggleAllItemAuditsBtn');
 
     triggers.forEach(row => {
-        row.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                this.click();
+        const targetSel = row.getAttribute('data-collapse-target');
+        const collapseEl = targetSel ? document.querySelector(targetSel) : null;
+
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('.item-adjust-cell, .item-adjust-input, input, button, a, textarea, select')) {
+                return;
+            }
+            if (collapseEl) {
+                bootstrap.Collapse.getOrCreateInstance(collapseEl, { toggle: false }).toggle();
             }
         });
+
+        row.addEventListener('keydown', function (e) {
+            if (e.target.closest('.item-adjust-cell, .item-adjust-input, input, button, a, textarea, select')) {
+                return;
+            }
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (collapseEl) {
+                    bootstrap.Collapse.getOrCreateInstance(collapseEl, { toggle: false }).toggle();
+                }
+            }
+        });
+
+        if (collapseEl) {
+            collapseEl.addEventListener('shown.bs.collapse', () => row.setAttribute('aria-expanded', 'true'));
+            collapseEl.addEventListener('hidden.bs.collapse', () => row.setAttribute('aria-expanded', 'false'));
+        }
     });
 
     function syncToggleAllLabel() {
@@ -1169,6 +1529,151 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    function parseCommaAmount(val) {
+        if (val === null || val === undefined) return NaN;
+        const cleaned = String(val).replace(/,/g, '').trim();
+        if (cleaned === '' || cleaned === '.') return NaN;
+        return parseFloat(cleaned);
+    }
+
+    function formatCommaInput(rawStr, padDecimals = false) {
+        const cleaned = String(rawStr ?? '').replace(/[^\d.]/g, '');
+        if (!cleaned) return '';
+
+        const firstDot = cleaned.indexOf('.');
+        let intPart = firstDot === -1 ? cleaned : cleaned.slice(0, firstDot);
+        const decPart = firstDot === -1 ? null : cleaned.slice(firstDot + 1).replace(/\./g, '').slice(0, 2);
+
+        if (intPart === '' && decPart !== null) {
+            intPart = '0';
+        } else {
+            intPart = intPart.replace(/^0+(?=\d)/, '');
+        }
+
+        if (padDecimals) {
+            const num = parseFloat(`${intPart || '0'}.${decPart ?? '00'}`);
+            if (isNaN(num)) return '';
+            const [fInt, fDec] = num.toFixed(2).split('.');
+            return `${fInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fDec}`;
+        }
+
+        const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        return decPart !== null ? `${formattedInt}.${decPart}` : formattedInt;
+    }
+
+    function attachCommaFormatter(input, onUpdate = null) {
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Backspace' && this.selectionStart === this.selectionEnd && this.selectionStart > 0) {
+                if (this.value[this.selectionStart - 1] === ',') {
+                    this.setSelectionRange(this.selectionStart - 1, this.selectionStart - 1);
+                }
+            }
+        });
+
+        input.addEventListener('input', function () {
+            const cursorPos = this.selectionStart ?? this.value.length;
+            const beforeCursor = this.value.slice(0, cursorPos);
+            const hadLeadingDot = /^\s*\./.test(beforeCursor);
+            const significantBefore = beforeCursor.replace(/[^\d.]/g, '').length + (hadLeadingDot ? 1 : 0);
+
+            const formatted = formatCommaInput(this.value, false);
+            this.value = formatted;
+
+            let newPos = 0;
+            let seen = 0;
+            while (newPos < formatted.length && seen < significantBefore) {
+                if (/[\d.]/.test(formatted[newPos])) {
+                    seen++;
+                }
+                newPos++;
+            }
+            this.setSelectionRange(newPos, newPos);
+
+            if (onUpdate) onUpdate();
+        });
+
+        input.addEventListener('blur', function () {
+            if (this.value.trim() === '') {
+                this.value = '0.00';
+            } else {
+                this.value = formatCommaInput(this.value, true) || '0.00';
+            }
+            if (onUpdate) onUpdate();
+        });
+    }
+
+    function attachReenterAmountInput(input, onUpdate = null) {
+        const moveCaretToEnd = () => {
+            const len = input.value.length;
+            try {
+                input.setSelectionRange(len, len);
+            } catch (e) {}
+        };
+
+        input.addEventListener('focus', function () {
+            if (this.value.trim() !== '') {
+                this.dataset.committedValue = this.value.trim();
+            }
+            this.placeholder = this.dataset.committedValue || '0.00';
+            this.value = '';
+        });
+
+        input.addEventListener('click', function (e) {
+            e.stopPropagation();
+            moveCaretToEnd();
+        });
+
+        input.addEventListener('mouseup', function (e) {
+            e.preventDefault();
+            moveCaretToEnd();
+        });
+
+        input.addEventListener('select', function () {
+            moveCaretToEnd();
+        });
+
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.value = this.dataset.committedValue || '0.00';
+                this.blur();
+                if (onUpdate) onUpdate();
+                return;
+            }
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Delete'].includes(e.key)) {
+                e.preventDefault();
+                moveCaretToEnd();
+                return;
+            }
+            if ((e.ctrlKey || e.metaKey) && ['v', 'x'].includes(e.key.toLowerCase())) {
+                e.preventDefault();
+            }
+        });
+
+        input.addEventListener('paste', function (e) {
+            e.preventDefault();
+        });
+
+        input.addEventListener('input', function () {
+            this.value = formatCommaInput(this.value, false);
+            moveCaretToEnd();
+            if (onUpdate) onUpdate();
+        });
+
+        input.addEventListener('blur', function () {
+            if (this.value.trim() === '') {
+                this.value = this.dataset.committedValue || '0.00';
+            } else {
+                const formatted = formatCommaInput(this.value, true) || '0.00';
+                this.value = formatted;
+                this.dataset.committedValue = formatted;
+            }
+            if (onUpdate) onUpdate();
+        });
+    }
+
+    document.querySelectorAll('.js-comma-amount').forEach(el => attachCommaFormatter(el));
+
     @if($canAdjustItems)
     // Live Treasury Individual Imprest Item Adjustment & Monthly Limit Recalculation
     const adjustInputs = Array.from(document.querySelectorAll('.item-adjust-input'));
@@ -1194,17 +1699,24 @@ document.addEventListener('DOMContentLoaded', function () {
                 const itemId = input.dataset.itemId;
                 const limit = parseFloat(input.dataset.limit || '0');
                 const releasedMonth = parseFloat(input.dataset.releasedMonth || '0');
-                let val = parseFloat(input.value);
+                const rawValStr = (input === document.activeElement && input.value.trim() === '')
+                    ? (input.dataset.committedValue || '0')
+                    : input.value;
+                let val = parseCommaAmount(rawValStr);
                 if (isNaN(val) || val < 0) {
                     val = 0;
                 }
 
                 grandRecommended += val;
 
-                // Sync hidden form input
-                const hidden = document.querySelector(`.item-rec-hidden[data-item-id="${itemId}"]`);
-                if (hidden) {
-                    hidden.value = val.toFixed(2);
+                // Sync hidden form inputs (Stage 3 Recommended or Stage 4 Approved)
+                const hiddenRec = document.querySelector(`.item-rec-hidden[data-item-id="${itemId}"]`);
+                if (hiddenRec) {
+                    hiddenRec.value = val.toFixed(2);
+                }
+                const hiddenApp = document.querySelector(`.item-app-hidden[data-item-id="${itemId}"]`);
+                if (hiddenApp) {
+                    hiddenApp.value = val.toFixed(2);
                 }
 
                 // Update expanded accounting schedule for this item
@@ -1253,7 +1765,10 @@ document.addEventListener('DOMContentLoaded', function () {
             if (tableTotalEl) tableTotalEl.textContent = 'LKR ' + fmtAmt(grandRecommended);
 
             const recTotalInput = document.getElementById('recommended_amount');
-            if (recTotalInput) recTotalInput.value = grandRecommended.toFixed(2);
+            if (recTotalInput) recTotalInput.value = fmtAmt(grandRecommended);
+
+            const appTotalInput = document.getElementById('approved_amount');
+            if (appTotalInput) appTotalInput.value = fmtAmt(grandRecommended);
 
             const summaryRecEl = document.getElementById('summaryTotalRecommended');
             if (summaryRecEl) summaryRecEl.textContent = fmtAmt(grandRecommended);
@@ -1300,7 +1815,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         adjustInputs.forEach(input => {
-            input.addEventListener('input', syncTreasuryAdjustments);
+            attachReenterAmountInput(input, syncTreasuryAdjustments);
             input.addEventListener('change', syncTreasuryAdjustments);
         });
         syncTreasuryAdjustments();

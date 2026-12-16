@@ -85,7 +85,7 @@
                         </h2>
                         <p class="text-white text-opacity-75 mb-0" style="font-size: 0.84rem;">
                             Welcome, <strong class="text-white">{{ Auth::user()->name }}</strong>
-                            <span class="badge bg-white bg-opacity-20 text-dark ms-1" style="font-size: 0.7rem;">{{ Auth::user()->role_name }}</span>
+                            <span class="badge bg-white bg-opacity-20 text-primary ms-1" style="font-size: 0.7rem;">{{ Auth::user()->role_name }}</span>
 
                         </p>
                     </div>
@@ -96,6 +96,13 @@
                     @if(Auth::user()->canRequestImprest())
                         <a href="{{ route('imprests.create') }}" class="btn btn-warning text-dark fw-semibold btn-sm px-3 py-2 shadow-sm">
                             <i class="bi bi-plus-circle-fill me-1"></i> Request Imprest
+                        </a>
+                    @elseif(Auth::user()->canCertifyImprest() && Auth::user()->canAccessMenu('view-imprest'))
+                        <a href="{{ route('imprests.index', ['status' => 'submitted']) }}" class="btn btn-warning text-dark fw-semibold btn-sm px-3 py-2 shadow-sm">
+                            <i class="bi bi-patch-check-fill me-1"></i> Certify Imprests
+                            @if(($instImprestStats['pending_certification'] ?? 0) > 0)
+                                <span class="badge bg-dark text-warning ms-1">{{ $instImprestStats['pending_certification'] }}</span>
+                            @endif
                         </a>
                     @endif
                     @if(Auth::user()->canAccessMenu('view-budget-votes'))

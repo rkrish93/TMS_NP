@@ -333,6 +333,188 @@ class ImprestManagementTest extends TestCase
         $instIndex->assertSee(route('imprests.create'), false);
     }
 
+    public function test_only_institute_admin_can_certify_and_only_treasury_user_can_verify(): void
+    {
+        // 1. Submitted request: ONLY Institute Admin can certify
+        $submitted = InstitutionImprestRequest::create([
+            'institution_id'     => $this->institution->id,
+            'financial_year_id'  => $this->financialYear->id,
+            'vote_id'            => $this->vote->id,
+            'financial_head_id'  => $this->head->id,
+            'month'              => 6,
+            'requested_amount'   => 900000.00,
+            'description'        => 'Stage 2 strict role check ' . uniqid(),
+            'status'             => InstitutionImprestRequest::STATUS_SUBMITTED,
+            'reference_no'       => 'IMP-ROLE-CERT-' . uniqid(),
+            'submitted_at'       => now(),
+            'created_by_user_id' => $this->instituteUser->id,
+        ]);
+        $this->createdRequestIds[] = $submitted->id;
+
+        foreach ([$this->instituteUser, $this->treasuryUser, $this->treasuryAdmin] as $nonCertifier) {
+            $this->actingAs($nonCertifier)
+                ->post(route('imprests.certify', $submitted), ['certifier_remarks' => 'Unauthorized certify'])
+                ->assertStatus(403);
+
+            $showRes = $this->actingAs($nonCertifier)->get(route('imprests.show', $submitted));
+            $showRes->assertStatus(200);
+            $showRes->assertDontSee(route('imprests.certify', $submitted), false);
+
+            $idxRes = $this->actingAs($nonCertifier)->get(route('imprests.index', ['search' => $submitted->reference_no]));
+            $idxRes->assertStatus(200);
+            $idxRes->assertDontSee('#certify-section', false);
+        }
+
+        // Institute Admin sees Certify button & form
+        $this->actingAs($this->instituteAdmin)
+            ->get(route('imprests.show', $submitted))
+            ->assertStatus(200)
+            ->assertSee(route('imprests.certify', $submitted), false);
+
+        // 2. Certified request: ONLY Treasury User can check/verify
+        $certified = InstitutionImprestRequest::create([
+            'institution_id'       => $this->institution->id,
+            'financial_year_id'    => $this->financialYear->id,
+            'vote_id'              => $this->vote->id,
+            'financial_head_id'    => $this->head->id,
+            'month'                => 7,
+            'requested_amount'     => 800000.00,
+            'description'          => 'Stage 3 strict role check ' . uniqid(),
+            'status'               => InstitutionImprestRequest::STATUS_CERTIFIED,
+            'reference_no'         => 'IMP-ROLE-VER-' . uniqid(),
+            'submitted_at'         => now(),
+            'created_by_user_id'   => $this->instituteUser->id,
+            'certified_by_user_id' => $this->instituteAdmin->id,
+            'certified_at'         => now(),
+        ]);
+        $this->createdRequestIds[] = $certified->id;
+
+        foreach ([$this->instituteUser, $this->instituteAdmin, $this->treasuryAdmin] as $nonVerifier) {
+            $this->actingAs($nonVerifier)
+                ->post(route('imprests.verify', $certified), [
+                    'recommended_amount' => 800000.00,
+                    'verifier_remarks'   => 'Unauthorized verify attempt',
+                ])
+                ->assertStatus(403);
+
+            $showRes = $this->actingAs($nonVerifier)->get(route('imprests.show', $certified));
+            $showRes->assertStatus(200);
+            $showRes->assertDontSee(route('imprests.verify', $certified), false);
+
+            $idxRes = $this->actingAs($nonVerifier)->get(route('imprests.index', ['search' => $certified->reference_no]));
+            $idxRes->assertStatus(200);
+            $idxRes->assertDontSee('#verify-section', false);
+        }
+
+        // Treasury User sees Check button & Verify form
+        $this->actingAs($this->treasuryUser)
+            ->get(route('imprests.show', $certified))
+            ->assertStatus(200)
+            ->assertSee(route('imprests.verify', $certified), false);
+    }
+
+    public function test_institute_user_can_batch_acknowledge_multiple_imprests_with_same_receipt_number_and_date(): void
+    {
+        $reqA = InstitutionImprestRequest::create([
+            'institution_id'        => $this->institution->id,
+            'financial_year_id'     => $this->financialYear->id,
+            'vote_id'               => $this->vote->id,
+            'financial_head_id'     => $this->head->id,
+            'month'                 => 12,
+            'requested_amount'      => 400000.00,
+            'recommended_amount'    => 400000.00,
+            'approved_amount'       => 400000.00,
+            'description'           => 'Batch receipt A ' . uniqid(),
+            'status'                => InstitutionImprestRequest::STATUS_RELEASED,
+            'reference_no'          => 'IMP-BATCH-RCPT-A-' . uniqid(),
+            'release_cheque_number' => 'CHQ-SHARED-99',
+            'release_cheque_date'   => '2026-12-16',
+            'release_approved_at'   => now(),
+            'submitted_at'          => now(),
+            'created_by_user_id'    => $this->instituteUser->id,
+        ]);
+        $reqB = InstitutionImprestRequest::create([
+            'institution_id'        => $this->institution->id,
+            'financial_year_id'     => $this->financialYear->id,
+            'vote_id'               => $this->vote->id,
+            'financial_head_id'     => $this->head->id,
+            'month'                 => 12,
+            'requested_amount'      => 600000.00,
+            'recommended_amount'    => 600000.00,
+            'approved_amount'       => 600000.00,
+            'description'           => 'Batch receipt B ' . uniqid(),
+            'status'                => InstitutionImprestRequest::STATUS_RELEASED,
+            'reference_no'          => 'IMP-BATCH-RCPT-B-' . uniqid(),
+            'release_cheque_number' => 'CHQ-SHARED-99',
+            'release_cheque_date'   => '2026-12-16',
+            'release_approved_at'   => now(),
+            'submitted_at'          => now(),
+            'created_by_user_id'    => $this->instituteUser->id,
+        ]);
+        $this->createdRequestIds[] = $reqA->id;
+        $this->createdRequestIds[] = $reqB->id;
+
+        // Non-Institute Users cannot batch acknowledge receipts
+        foreach ([$this->instituteAdmin, $this->treasuryUser, $this->treasuryAdmin] as $unauthorized) {
+            $this->actingAs($unauthorized)
+                ->post(route('imprests.acknowledge-receipt-batch'), [
+                    'selected_ids'        => [$reqA->id, $reqB->id],
+                    'bulk_receipt_number' => 'RCPT-SHARED-2026',
+                    'bulk_received_date'  => '2026-12-16',
+                ])
+                ->assertStatus(403);
+        }
+
+        // Institute User sees bulk receipt controls on Received Imprests page
+        $this->actingAs($this->instituteUser)
+            ->get(route('imprests.received'))
+            ->assertStatus(200)
+            ->assertSee('Default Receipt No:')
+            ->assertSee('Default Received Date:')
+            ->assertSee('Apply to Selected')
+            ->assertSee('Receive Selected');
+
+        // Batch acknowledge both imprests using the exact same Receipt Number and Received Date
+        $sharedReceiptNo = 'RCPT-SHARED-' . uniqid();
+        $res = $this->actingAs($this->instituteUser)
+            ->post(route('imprests.acknowledge-receipt-batch'), [
+                'selected_ids'        => [$reqA->id, $reqB->id],
+                'bulk_receipt_number' => $sharedReceiptNo,
+                'bulk_received_date'  => '2026-12-16',
+                'entries'             => [
+                    $reqA->id => ['receipt_number' => $sharedReceiptNo, 'received_date' => '2026-12-16'],
+                    $reqB->id => ['receipt_number' => $sharedReceiptNo, 'received_date' => '2026-12-16'],
+                ],
+                'receipt_remarks'     => 'Combined bank deposit receipt',
+            ]);
+
+        $res->assertRedirect(route('imprests.received'));
+        $res->assertSessionHas('success');
+
+        $reqA->refresh();
+        $reqB->refresh();
+
+        $this->assertEquals(InstitutionImprestRequest::STATUS_ISSUED, $reqA->status);
+        $this->assertEquals(InstitutionImprestRequest::STATUS_ISSUED, $reqB->status);
+        $this->assertEquals($sharedReceiptNo, $reqA->receipt_number);
+        $this->assertEquals($sharedReceiptNo, $reqB->receipt_number);
+        $this->assertEquals('2026-12-16', $reqA->received_date->toDateString());
+        $this->assertEquals('2026-12-16', $reqB->received_date->toDateString());
+
+        // Filter Received Imprests by From Date & To Date
+        $this->actingAs($this->instituteUser)
+            ->get(route('imprests.received', ['from_date' => '2026-12-16', 'to_date' => '2026-12-16']))
+            ->assertStatus(200)
+            ->assertSee('FROM DATE')
+            ->assertSee('TO DATE')
+            ->assertSee($sharedReceiptNo);
+
+        $this->actingAs($this->instituteUser)
+            ->get(route('imprests.received', ['from_date' => '2026-12-17', 'to_date' => '2026-12-20']))
+            ->assertStatus(200)
+            ->assertDontSee($sharedReceiptNo);
+    }
+
     public function test_voucher_page_renders_for_issued_imprest(): void
     {
         // Sample 1 from seeder is issued

@@ -275,7 +275,7 @@ class ImprestManagementService
             }
         }
 
-        // Already requested (Submitted / Certified / Verified) but not yet paid/issued
+        // Already requested (Submitted / Certified / Verified / Ready to Release / Pending Release Approval / Released awaiting receipt) but not yet received by institute
         $pendingRequested = (float) InstitutionImprestRequestItem::where('imprest_type_setting_id', $setting->id)
             ->whereHas('imprestRequest', function ($q) use ($institutionId, $financialYearId, $excludeRequestId) {
                 $q->where('institution_id', $institutionId)
@@ -284,15 +284,19 @@ class ImprestManagementService
                       InstitutionImprestRequest::STATUS_SUBMITTED,
                       InstitutionImprestRequest::STATUS_CERTIFIED,
                       InstitutionImprestRequest::STATUS_VERIFIED,
+                      InstitutionImprestRequest::STATUS_READY_TO_RELEASE,
+                      InstitutionImprestRequest::STATUS_PENDING_RELEASE_APPROVAL,
+                      InstitutionImprestRequest::STATUS_RELEASED,
                   ]);
                 if ($excludeRequestId) {
                     $q->where('id', '!=', $excludeRequestId);
                 }
             })
-            ->sum('requested_amount');
+            ->selectRaw('COALESCE(SUM(COALESCE(approved_amount, recommended_amount, requested_amount)), 0) as total')
+            ->value('total');
         $pendingRequested = round($pendingRequested, 2);
 
-        // Total Received Imprest = Issued (Stage 4 disbursed) imprests for this Institution + FY + Setting
+        // Total Received Imprest = Issued (Release-Approved / Disbursed) imprests for this Institution + FY + Setting
         $issuedItems = InstitutionImprestRequestItem::with(['imprestRequest.distributions'])
             ->where('imprest_type_setting_id', $setting->id)
             ->whereHas('imprestRequest', function ($q) use ($institutionId, $financialYearId, $excludeRequestId) {
@@ -309,11 +313,15 @@ class ImprestManagementService
         $releasedForMonth = 0.0;
         foreach ($issuedItems as $issuedItem) {
             $parentReq = $issuedItem->imprestRequest;
-            $itemAmt = $issuedItem->recommended_amount !== null
-                ? (float) $issuedItem->recommended_amount
-                : (float) $issuedItem->requested_amount;
+            $itemAmt = $issuedItem->approved_amount !== null
+                ? (float) $issuedItem->approved_amount
+                : ($issuedItem->recommended_amount !== null
+                    ? (float) $issuedItem->recommended_amount
+                    : (float) $issuedItem->requested_amount);
             $reqTotal = $parentReq
-                ? (float) ($parentReq->recommended_amount !== null ? $parentReq->recommended_amount : $parentReq->requested_amount)
+                ? (float) ($parentReq->approved_amount !== null
+                    ? $parentReq->approved_amount
+                    : ($parentReq->recommended_amount !== null ? $parentReq->recommended_amount : $parentReq->requested_amount))
                 : 0.0;
             $releasedTotal = $parentReq ? (float) $parentReq->distributions->sum('released_amount') : 0.0;
 
@@ -404,7 +412,10 @@ class ImprestManagementService
 
                 $itemRequested = (float) $item->requested_amount;
                 $itemRecommended = $item->recommended_amount !== null ? (float) $item->recommended_amount : null;
-                $itemEffective = $itemRecommended !== null ? $itemRecommended : $itemRequested;
+                $itemApproved = $item->approved_amount !== null ? (float) $item->approved_amount : null;
+                $itemEffective = $itemApproved !== null
+                    ? $itemApproved
+                    : ($itemRecommended !== null ? $itemRecommended : $itemRequested);
                 $monthTotalWithRequest = round($releasedThisMonth + $itemEffective, 2);
                 $monthlyLimitVariance = round($limitPerMonth - $monthTotalWithRequest, 2);
                 $isWithinMonthlyLimit = ($isLineMinistry && $limitPerMonth <= 0)
@@ -421,6 +432,7 @@ class ImprestManagementService
                     'item_name'                      => $item->item_name,
                     'requested_amount'               => $itemRequested,
                     'recommended_amount'             => $itemRecommended,
+                    'approved_amount'                => $itemApproved,
                     'effective_amount'               => $itemEffective,
                     'net_allocation'                 => $netAlloc,
                     'released_up_to_now'             => $releasedUpToNow,
@@ -590,11 +602,24 @@ class ImprestManagementService
     }
 
     /**
-     * Generate standard payment reference for imprest issuance.
+     * Generate standard payment reference for imprest release/receipt: IMP-PAY/YYYY/HEAD/001
      */
-    public function generatePaymentReference(FinancialYear $financialYear): string
+    public function generatePaymentReference(FinancialYear $financialYear, ?Institution $institution = null): string
     {
         $year = $financialYear->year;
+        $head = $institution ? ($institution->head_no ?: ($institution->vote_code ?: ($institution->code ?: 'INST'))) : null;
+
+        if ($head) {
+            $prefix = sprintf('IMP-PAY/%d/%s/', $year, $head);
+            $count = InstitutionImprestDistribution::where('payment_reference', 'like', $prefix . '%')->count() + 1;
+
+            do {
+                $ref = sprintf('%s%03d', $prefix, $count++);
+            } while (InstitutionImprestDistribution::where('payment_reference', $ref)->exists());
+
+            return $ref;
+        }
+
         $count = InstitutionImprestDistribution::count() + 1;
 
         do {
@@ -699,7 +724,7 @@ class ImprestManagementService
                 'transaction_id'   => $imprest->id,
                 'approver_user_id' => $user->id,
                 'action'           => 'submit',
-                'comment'          => 'Imprest requested by institute user and submitted for administrative certification.',
+                'comment'          => 'Imprest requested by Institute ' . ($user->designation ?: 'User') . ' and submitted for administrative certification.',
                 'acted_at'         => now(),
             ]);
 
@@ -736,7 +761,7 @@ class ImprestManagementService
                 'transaction_id'   => $request->id,
                 'approver_user_id' => $user->id,
                 'action'           => 'certify',
-                'comment'          => $remarks ?: 'Certified by Institute Admin and forwarded to Northern Provincial Treasury.',
+                'comment'          => $remarks ?: 'Certified by Institute ' . ($user->designation ?: 'Admin') . ' and forwarded to Northern Provincial Treasury.',
                 'acted_at'         => now(),
             ]);
 
@@ -795,15 +820,22 @@ class ImprestManagementService
                 'performed_at' => now(),
             ]);
 
+            $limitStatus = ($eval['is_within_monthly_limit'] ?? true)
+                ? 'Within Monthly Limit'
+                : 'Exceeds Monthly Limit';
+            $remarksPart = trim((string) ($remarks ?? ''));
+
             ApprovalHistory::create([
                 'transaction_id'   => $request->id,
                 'approver_user_id' => $user->id,
                 'action'           => 'verify',
                 'comment'          => sprintf(
-                    'Treasury availability verified: Available balance LKR %s. Recommended amount: LKR %s. %s',
+                    'Budget availability verified: Balance Allocation LKR %s. Requested Amount: LKR %s. Adjusted / Recommended Amount: LKR %s (%s).%s',
                     number_format($eval['available_balance'], 2),
+                    number_format((float) $request->requested_amount, 2),
                     number_format($recommendedAmount, 2),
-                    $remarks ?? ''
+                    $limitStatus,
+                    $remarksPart !== '' ? ' Remarks: ' . $remarksPart : ''
                 ),
                 'acted_at'         => now(),
             ]);
@@ -813,7 +845,327 @@ class ImprestManagementService
     }
 
     /**
-     * Step 4: Treasury Admin issues imprest to institution.
+     * Step 4: Treasury Admin approves verified request (with optional per-item adjustment)
+     * and adds it to the Ready to Release Imprest List.
+     */
+    public function approveForRelease(
+        InstitutionImprestRequest $request,
+        User $user,
+        float $approvedAmount,
+        ?string $remarks = null,
+        array $itemApprovedAmounts = []
+    ): InstitutionImprestRequest {
+        return DB::transaction(function () use ($request, $user, $approvedAmount, $remarks, $itemApprovedAmounts) {
+            $oldValues = $request->loadMissing('items')->toArray();
+
+            if ($request->items->isNotEmpty() && !empty($itemApprovedAmounts)) {
+                $sumApproved = 0.0;
+                foreach ($request->items as $item) {
+                    $key = (string) $item->id;
+                    $fallback = $item->recommended_amount !== null
+                        ? (float) $item->recommended_amount
+                        : (float) $item->requested_amount;
+                    $adjAmt = array_key_exists($key, $itemApprovedAmounts)
+                        ? round((float) $itemApprovedAmounts[$key], 2)
+                        : (array_key_exists($item->id, $itemApprovedAmounts)
+                            ? round((float) $itemApprovedAmounts[$item->id], 2)
+                            : round($fallback, 2));
+
+                    $adjAmt = max(0.0, $adjAmt);
+                    $item->update(['approved_amount' => $adjAmt]);
+                    $sumApproved += $adjAmt;
+                }
+                $approvedAmount = round($sumApproved, 2);
+            } elseif ($request->items->isNotEmpty()) {
+                foreach ($request->items as $item) {
+                    $fallback = $item->recommended_amount !== null
+                        ? (float) $item->recommended_amount
+                        : (float) $item->requested_amount;
+                    $item->update(['approved_amount' => round($fallback, 2)]);
+                }
+            }
+
+            $approvedAmount = max(0.0, round($approvedAmount, 2));
+
+            $request->update([
+                'status'              => InstitutionImprestRequest::STATUS_READY_TO_RELEASE,
+                'approved_by_user_id' => $user->id,
+                'approved_at'         => now(),
+                'approved_amount'     => $approvedAmount,
+                'admin_remarks'       => $remarks,
+            ]);
+
+            AuditLog::create([
+                'user_id'      => $user->id,
+                'action'       => 'APPROVE_FOR_RELEASE',
+                'table_name'   => 'institution_imprest_requests',
+                'record_id'    => $request->id,
+                'old_values'   => $oldValues,
+                'new_values'   => $request->fresh('items')->toArray(),
+                'performed_at' => now(),
+            ]);
+
+            $remarksPart = trim((string) ($remarks ?? ''));
+            ApprovalHistory::create([
+                'transaction_id'   => $request->id,
+                'approver_user_id' => $user->id,
+                'action'           => 'approve_for_release',
+                'comment'          => sprintf(
+                    '%s approved imprest for release (Approved Amount: LKR %s) and added to Ready to Release List.%s',
+                    $user->designation ?: 'Treasury Admin',
+                    number_format($approvedAmount, 2),
+                    $remarksPart !== '' ? ' Remarks: ' . $remarksPart : ''
+                ),
+                'acted_at'         => now(),
+            ]);
+
+            return $request->fresh('items');
+        });
+    }
+
+    /**
+     * Step 5: Treasury User selects Ready-to-Release imprests, enters Cheque No & Cheque Date,
+     * and forwards them to Treasury Admin for final Release Approval.
+     *
+     * @param array<int, array{imprest_id:int, cheque_number:string, cheque_date:string}> $releaseEntries
+     */
+    public function submitForReleaseApproval(
+        array $releaseEntries,
+        User $user,
+        ?string $remarks = null
+    ): \Illuminate\Support\Collection {
+        return DB::transaction(function () use ($releaseEntries, $user, $remarks) {
+            $updated = collect();
+
+            foreach ($releaseEntries as $entry) {
+                $imprest = InstitutionImprestRequest::with('institution')
+                    ->lockForUpdate()
+                    ->findOrFail($entry['imprest_id']);
+
+                if (!$imprest->isReadyToRelease()) {
+                    throw new \RuntimeException("Imprest request '{$imprest->reference_no}' is not in Ready to Release status.");
+                }
+
+                $oldValues = $imprest->toArray();
+                $chequeNo = trim((string) $entry['cheque_number']);
+                $chequeDate = $entry['cheque_date'];
+
+                $imprest->update([
+                    'status'                       => InstitutionImprestRequest::STATUS_PENDING_RELEASE_APPROVAL,
+                    'release_cheque_number'        => $chequeNo,
+                    'release_cheque_date'          => $chequeDate,
+                    'release_submitted_by_user_id' => $user->id,
+                    'release_submitted_at'         => now(),
+                    'release_remarks'              => $remarks,
+                ]);
+
+                AuditLog::create([
+                    'user_id'      => $user->id,
+                    'action'       => 'SUBMIT_FOR_RELEASE_APPROVAL',
+                    'table_name'   => 'institution_imprest_requests',
+                    'record_id'    => $imprest->id,
+                    'old_values'   => $oldValues,
+                    'new_values'   => $imprest->fresh()->toArray(),
+                    'performed_at' => now(),
+                ]);
+
+                $remarksPart = trim((string) ($remarks ?? ''));
+                ApprovalHistory::create([
+                    'transaction_id'   => $imprest->id,
+                    'approver_user_id' => $user->id,
+                    'action'           => 'submit_release',
+                    'comment'          => sprintf(
+                        'Cheque No: %s (Date: %s) entered for LKR %s and forwarded to Treasury Admin for release approval.%s',
+                        $chequeNo,
+                        \Carbon\Carbon::parse($chequeDate)->format('d M Y'),
+                        number_format($imprest->effective_approved_amount, 2),
+                        $remarksPart !== '' ? ' Remarks: ' . $remarksPart : ''
+                    ),
+                    'acted_at'         => now(),
+                ]);
+
+                $updated->push($imprest->fresh());
+            }
+
+            return $updated;
+        });
+    }
+
+    /**
+     * Step 6: Treasury Admin approves the submitted release -> creates disbursement record,
+     * marks status as ISSUED, and credits the related Institution's Received Imprest.
+     */
+    public function approveRelease(
+        InstitutionImprestRequest $request,
+        User $user,
+        ?string $adminRemarks = null
+    ): InstitutionImprestDistribution {
+        return DB::transaction(function () use ($request, $user, $adminRemarks) {
+            $oldValues = $request->toArray();
+
+            $releasedAmount = $request->effective_approved_amount;
+            $paymentRef = $this->generatePaymentReference($request->financialYear, $request->institution);
+            $chequeNo = $request->release_cheque_number ?: '-';
+            $chequeDate = $request->release_cheque_date
+                ? $request->release_cheque_date->toDateString()
+                : now()->toDateString();
+
+            $distribution = InstitutionImprestDistribution::create([
+                'institution_imprest_request_id' => $request->id,
+                'released_amount'                => $releasedAmount,
+                'payment_reference'              => $paymentRef,
+                'payment_method'                 => 'Treasury Cheque',
+                'bank_name'                      => $request->institution->bank_name ?: "People's Bank",
+                'account_number'                 => $request->institution->account_number ?: '',
+                'released_at'                    => $chequeDate,
+                'issued_by_user_id'              => $user->id,
+                'remarks'                        => $adminRemarks ?: "Release approved by Treasury Admin (Ref: {$paymentRef}, Cheque No: {$chequeNo}).",
+            ]);
+
+            $request->update([
+                'status'                      => InstitutionImprestRequest::STATUS_RELEASED,
+                'approved_by_user_id'         => $request->approved_by_user_id ?? $user->id,
+                'approved_at'                 => $request->approved_at ?? now(),
+                'release_approved_by_user_id' => $user->id,
+                'release_approved_at'         => now(),
+                'admin_remarks'               => $adminRemarks ?: $request->admin_remarks,
+            ]);
+
+            AuditLog::create([
+                'user_id'      => $user->id,
+                'action'       => 'APPROVE_IMPREST_RELEASE',
+                'table_name'   => 'institution_imprest_distributions',
+                'record_id'    => $distribution->id,
+                'old_values'   => $oldValues,
+                'new_values'   => [
+                    'request'      => $request->fresh()->toArray(),
+                    'distribution' => $distribution->toArray(),
+                ],
+                'performed_at' => now(),
+            ]);
+
+            $remarksPart = trim((string) ($adminRemarks ?? ''));
+            ApprovalHistory::create([
+                'transaction_id'   => $request->id,
+                'approver_user_id' => $user->id,
+                'action'           => 'release_approved',
+                'comment'          => sprintf(
+                    '%s approved imprest release of LKR %s (Ref: %s, Cheque No: %s, Date: %s). Awaiting Institute User receipt entry (Receipt No & Received Date).%s',
+                    $user->designation ?: 'Treasury Admin',
+                    number_format($releasedAmount, 2),
+                    $paymentRef,
+                    $chequeNo,
+                    \Carbon\Carbon::parse($chequeDate)->format('d M Y'),
+                    $remarksPart !== '' ? ' Remarks: ' . $remarksPart : ''
+                ),
+                'acted_at'         => now(),
+            ]);
+
+            return $distribution;
+        });
+    }
+
+    /**
+     * Step 7: Institute User enters Receipt Number & Received Date to acknowledge receipt of released imprest.
+     * Only after this acknowledgement is the imprest credited (STATUS_ISSUED) to the Institution's Received Imprests.
+     */
+    public function acknowledgeReceipt(
+        InstitutionImprestRequest $request,
+        User $user,
+        string $receiptNumber,
+        string $receivedDate,
+        ?string $remarks = null
+    ): InstitutionImprestRequest {
+        return DB::transaction(function () use ($request, $user, $receiptNumber, $receivedDate, $remarks) {
+            $oldValues = $request->toArray();
+            $cleanReceiptNo = trim($receiptNumber);
+
+            $request->update([
+                'status'              => InstitutionImprestRequest::STATUS_ISSUED,
+                'receipt_number'      => $cleanReceiptNo,
+                'received_date'       => $receivedDate,
+                'received_by_user_id' => $user->id,
+                'received_at'         => now(),
+                'receipt_remarks'     => $remarks,
+            ]);
+
+            AuditLog::create([
+                'user_id'      => $user->id,
+                'action'       => 'ACKNOWLEDGE_IMPREST_RECEIPT',
+                'table_name'   => 'institution_imprest_requests',
+                'record_id'    => $request->id,
+                'old_values'   => $oldValues,
+                'new_values'   => $request->fresh()->toArray(),
+                'performed_at' => now(),
+            ]);
+
+            $distSum = (float) $request->distributions()->sum('released_amount');
+            $receivedAmt = $distSum > 0 ? $distSum : $request->effective_approved_amount;
+            $remarksPart = trim((string) ($remarks ?? ''));
+
+            ApprovalHistory::create([
+                'transaction_id'   => $request->id,
+                'approver_user_id' => $user->id,
+                'action'           => 'received',
+                'comment'          => sprintf(
+                    'Institute %s acknowledged receipt of LKR %s (Receipt No: %s, Received Date: %s). Credited to Institution Received Imprest.%s',
+                    $user->designation ?: 'User',
+                    number_format($receivedAmt, 2),
+                    $cleanReceiptNo,
+                    \Carbon\Carbon::parse($receivedDate)->format('d M Y'),
+                    $remarksPart !== '' ? ' Remarks: ' . $remarksPart : ''
+                ),
+                'acted_at'         => now(),
+            ]);
+
+            return $request->fresh(['distributions', 'receivedBy']);
+        });
+    }
+
+    /**
+     * Return a Pending Release Approval request back to Ready to Release queue (e.g. wrong cheque details).
+     */
+    public function returnReleaseToQueue(
+        InstitutionImprestRequest $request,
+        User $user,
+        ?string $reason = null
+    ): InstitutionImprestRequest {
+        return DB::transaction(function () use ($request, $user, $reason) {
+            $oldValues = $request->toArray();
+
+            $request->update([
+                'status'                       => InstitutionImprestRequest::STATUS_READY_TO_RELEASE,
+                'release_cheque_number'        => null,
+                'release_cheque_date'          => null,
+                'release_submitted_by_user_id' => null,
+                'release_submitted_at'         => null,
+                'release_remarks'              => null,
+            ]);
+
+            AuditLog::create([
+                'user_id'      => $user->id,
+                'action'       => 'RETURN_RELEASE_TO_QUEUE',
+                'table_name'   => 'institution_imprest_requests',
+                'record_id'    => $request->id,
+                'old_values'   => $oldValues,
+                'new_values'   => $request->fresh()->toArray(),
+                'performed_at' => now(),
+            ]);
+
+            ApprovalHistory::create([
+                'transaction_id'   => $request->id,
+                'approver_user_id' => $user->id,
+                'action'           => 'return_release',
+                'comment'          => 'Returned to Ready to Release queue by ' . ($user->designation ?: 'Treasury Admin') . ($reason ? ': ' . $reason : '.'),
+                'acted_at'         => now(),
+            ]);
+
+            return $request->fresh();
+        });
+    }
+
+    /**
+     * Legacy / direct issue helper: Treasury Admin issues imprest to institution.
      */
     public function issueImprest(
         InstitutionImprestRequest $request,
@@ -824,7 +1176,7 @@ class ImprestManagementService
             $oldValues = $request->toArray();
 
             $releasedAmount = (float) ($issueData['released_amount'] ?? $request->recommended_amount ?? $request->requested_amount);
-            $paymentRef = $issueData['payment_reference'] ?? $this->generatePaymentReference($request->financialYear);
+            $paymentRef = $issueData['payment_reference'] ?? $this->generatePaymentReference($request->financialYear, $request->institution);
 
             // 1. Create Distribution Record
             $distribution = InstitutionImprestDistribution::create([
@@ -866,7 +1218,8 @@ class ImprestManagementService
                 'approver_user_id' => $user->id,
                 'action'           => 'issue',
                 'comment'          => sprintf(
-                    'Treasury Admin issued imprest of LKR %s (Ref: %s) via %s.',
+                    '%s issued imprest of LKR %s (Ref: %s) via %s.',
+                    $user->designation ?: 'Treasury Admin',
                     number_format($releasedAmount, 2),
                     $paymentRef,
                     $distribution->payment_method

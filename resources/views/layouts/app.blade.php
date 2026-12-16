@@ -523,6 +523,18 @@
                         <span>Request Imprest</span>
                     </a>
                 @endif
+                @if(!$authUser->isCentralTreasury() && $authUser->canAccessMenu('view-imprest'))
+                    <a href="{{ route('imprests.received') }}" class="nav-link {{ request()->routeIs('imprests.received') ? 'active' : '' }}">
+                        <i class="bi bi-wallet2"></i>
+                        <span>Received Imprests</span>
+                    </a>
+                @endif
+                @if($authUser->isCentralTreasury() && $authUser->canAccessMenu('view-imprest'))
+                    <a href="{{ route('imprests.ready-to-release') }}" class="nav-link {{ request()->routeIs('imprests.ready-to-release') ? 'active' : '' }}">
+                        <i class="bi bi-send-check"></i>
+                        <span>Ready to Release</span>
+                    </a>
+                @endif
             @endif
 
             @if($canSeeSettingsMenu)

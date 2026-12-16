@@ -21,6 +21,7 @@ class InstitutionImprestRequestItem extends Model
         'available_balance',
         'requested_amount',
         'recommended_amount',
+        'approved_amount',
         'remarks',
     ];
 
@@ -28,6 +29,7 @@ class InstitutionImprestRequestItem extends Model
         'available_balance'  => 'decimal:2',
         'requested_amount'   => 'decimal:2',
         'recommended_amount' => 'decimal:2',
+        'approved_amount'    => 'decimal:2',
     ];
 
     public function imprestRequest()

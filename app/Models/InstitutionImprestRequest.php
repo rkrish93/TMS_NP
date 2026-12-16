@@ -31,10 +31,23 @@ class InstitutionImprestRequest extends Model
         'verified_at',
         'available_balance_at_verification',
         'recommended_amount',
+        'approved_amount',
         'verifier_remarks',
         'approved_by_user_id',
         'approved_at',
         'admin_remarks',
+        'release_cheque_number',
+        'release_cheque_date',
+        'release_submitted_by_user_id',
+        'release_submitted_at',
+        'release_remarks',
+        'release_approved_by_user_id',
+        'release_approved_at',
+        'receipt_number',
+        'received_date',
+        'received_by_user_id',
+        'received_at',
+        'receipt_remarks',
         'rejected_by_user_id',
         'rejected_at',
         'rejection_reason',
@@ -44,20 +57,29 @@ class InstitutionImprestRequest extends Model
         'requested_amount'                  => 'decimal:2',
         'available_balance_at_verification' => 'decimal:2',
         'recommended_amount'                => 'decimal:2',
+        'approved_amount'                   => 'decimal:2',
         'month'                             => 'integer',
         'submitted_at'                      => 'date',
         'certified_at'                      => 'datetime',
         'verified_at'                       => 'datetime',
         'approved_at'                       => 'datetime',
+        'release_cheque_date'               => 'date',
+        'release_submitted_at'              => 'datetime',
+        'release_approved_at'               => 'datetime',
+        'received_date'                     => 'date',
+        'received_at'                       => 'datetime',
         'rejected_at'                       => 'datetime',
     ];
 
     // Status Constants
-    public const STATUS_SUBMITTED = 'submitted'; // Step 1: Requested by Institute User
-    public const STATUS_CERTIFIED = 'certified'; // Step 2: Certified by Institute Admin -> Forwarded to Treasury
-    public const STATUS_VERIFIED  = 'verified';  // Step 3: Verified by Treasury User (Availability checked) -> Forwarded to Treasury Admin
-    public const STATUS_ISSUED    = 'issued';    // Step 4: Issued by Treasury Admin
-    public const STATUS_REJECTED  = 'rejected';
+    public const STATUS_SUBMITTED                = 'submitted';                // Step 1: Requested by Institute User
+    public const STATUS_CERTIFIED                = 'certified';                // Step 2: Certified by Institute Admin -> Forwarded to Treasury
+    public const STATUS_VERIFIED                 = 'verified';                 // Step 3: Verified by Treasury User (Availability checked) -> Forwarded to Treasury Admin
+    public const STATUS_READY_TO_RELEASE         = 'ready_to_release';         // Step 4: Approved with adjustment by Treasury Admin -> Added to Ready to Release List
+    public const STATUS_PENDING_RELEASE_APPROVAL = 'pending_release_approval'; // Step 5: Cheque No & Date entered by Treasury User -> Forwarded to Treasury Admin
+    public const STATUS_RELEASED                 = 'released';                 // Step 6: Release Approved by Treasury Admin -> Pending Institute User Receipt Entry
+    public const STATUS_ISSUED                   = 'issued';                   // Step 7: Receipt No & Received Date entered by Institute User -> Credited to Institute Received Imprest
+    public const STATUS_REJECTED                 = 'rejected';
 
     /* Relationships */
     public function institution()
@@ -130,6 +152,21 @@ class InstitutionImprestRequest extends Model
         return $this->belongsTo(User::class, 'approved_by_user_id');
     }
 
+    public function releaseSubmittedBy()
+    {
+        return $this->belongsTo(User::class, 'release_submitted_by_user_id');
+    }
+
+    public function releaseApprovedBy()
+    {
+        return $this->belongsTo(User::class, 'release_approved_by_user_id');
+    }
+
+    public function receivedBy()
+    {
+        return $this->belongsTo(User::class, 'received_by_user_id');
+    }
+
     public function rejectedBy()
     {
         return $this->belongsTo(User::class, 'rejected_by_user_id');
@@ -151,6 +188,9 @@ class InstitutionImprestRequest extends Model
         return in_array($this->status, [
             self::STATUS_CERTIFIED,
             self::STATUS_VERIFIED,
+            self::STATUS_READY_TO_RELEASE,
+            self::STATUS_PENDING_RELEASE_APPROVAL,
+            self::STATUS_RELEASED,
             self::STATUS_ISSUED,
             'approved',
         ], true);
@@ -161,9 +201,35 @@ class InstitutionImprestRequest extends Model
         return $this->status === self::STATUS_VERIFIED;
     }
 
+    public function isReadyToRelease(): bool
+    {
+        return $this->status === self::STATUS_READY_TO_RELEASE;
+    }
+
+    public function isPendingReleaseApproval(): bool
+    {
+        return $this->status === self::STATUS_PENDING_RELEASE_APPROVAL;
+    }
+
+    public function isReleasedPendingReceipt(): bool
+    {
+        return $this->status === self::STATUS_RELEASED;
+    }
+
     public function isIssued(): bool
     {
         return $this->status === self::STATUS_ISSUED || $this->status === 'approved';
+    }
+
+    public function getEffectiveApprovedAmountAttribute(): float
+    {
+        if ($this->approved_amount !== null) {
+            return (float) $this->approved_amount;
+        }
+        if ($this->recommended_amount !== null) {
+            return (float) $this->recommended_amount;
+        }
+        return (float) $this->requested_amount;
     }
 
     public function isRejected(): bool
@@ -185,24 +251,30 @@ class InstitutionImprestRequest extends Model
     public function getStatusLabelAttribute(): string
     {
         return match ($this->status) {
-            self::STATUS_SUBMITTED, 'pending' => 'Pending Institute Certification',
-            self::STATUS_CERTIFIED            => 'Certified (At Treasury)',
-            self::STATUS_VERIFIED             => 'Verified (Ready for Issue)',
-            self::STATUS_ISSUED, 'approved'   => 'Imprest Issued',
-            self::STATUS_REJECTED             => 'Rejected',
-            default                           => ucfirst($this->status),
+            self::STATUS_SUBMITTED, 'pending'        => 'Pending Institute Certification',
+            self::STATUS_CERTIFIED                   => 'Certified (At Treasury)',
+            self::STATUS_VERIFIED                    => 'Verified (Pending Admin Approval)',
+            self::STATUS_READY_TO_RELEASE            => 'Ready to Release',
+            self::STATUS_PENDING_RELEASE_APPROVAL    => 'Pending Release Approval',
+            self::STATUS_RELEASED                    => 'Released (Pending Institute Receipt)',
+            self::STATUS_ISSUED, 'approved'          => 'Received by Institute',
+            self::STATUS_REJECTED                    => 'Rejected',
+            default                                  => ucfirst($this->status),
         };
     }
 
     public function getStatusBadgeClassAttribute(): string
     {
         return match ($this->status) {
-            self::STATUS_SUBMITTED, 'pending' => 'bg-warning-subtle text-warning border border-warning-subtle',
-            self::STATUS_CERTIFIED            => 'bg-info-subtle text-info border border-info-subtle',
-            self::STATUS_VERIFIED             => 'bg-primary-subtle text-primary border border-primary-subtle',
-            self::STATUS_ISSUED, 'approved'   => 'bg-success-subtle text-success border border-success-subtle',
-            self::STATUS_REJECTED             => 'bg-danger-subtle text-danger border border-danger-subtle',
-            default                           => 'bg-secondary text-white',
+            self::STATUS_SUBMITTED, 'pending'        => 'bg-warning-subtle text-warning border border-warning-subtle',
+            self::STATUS_CERTIFIED                   => 'bg-info-subtle text-info border border-info-subtle',
+            self::STATUS_VERIFIED                    => 'bg-primary-subtle text-primary border border-primary-subtle',
+            self::STATUS_READY_TO_RELEASE            => 'bg-indigo-subtle text-primary border border-primary',
+            self::STATUS_PENDING_RELEASE_APPROVAL    => 'bg-warning-subtle text-dark border border-warning',
+            self::STATUS_RELEASED                    => 'bg-info-subtle text-dark border border-info',
+            self::STATUS_ISSUED, 'approved'          => 'bg-success-subtle text-success border border-success-subtle',
+            self::STATUS_REJECTED                    => 'bg-danger-subtle text-danger border border-danger-subtle',
+            default                                  => 'bg-secondary text-white',
         };
     }
 

@@ -93,8 +93,6 @@ class MenuPermissionsSeeder extends Seeder
                 'view-tod-imprests',
                 'manage-tod-imprest-types',
                 'view-imprest',
-                'certify-imprest',
-                'check-imprest-availability',
                 'issue-imprest',
                 'manage-imprest-type-settings',
                 'view-institutions',

@@ -38,6 +38,7 @@ class ImprestTypeSettingAndRequestTest extends TestCase
     protected function tearDown(): void
     {
         if (!empty($this->createdRequestIds)) {
+            \App\Models\InstitutionImprestDistribution::whereIn('institution_imprest_request_id', $this->createdRequestIds)->delete();
             InstitutionImprestRequestItem::whereIn('institution_imprest_request_id', $this->createdRequestIds)->delete();
             InstitutionImprestRequest::whereIn('id', $this->createdRequestIds)->delete();
         }
@@ -618,7 +619,22 @@ class ImprestTypeSettingAndRequestTest extends TestCase
         $printAdmin->assertStatus(200);
         $printAdmin->assertSee($req->reference_no);
 
-        // 5. Strict institutional isolation: user from another institution gets 403
+        // 5. Treasury Admin must NOT see Print / PDF view button or access imprests.print
+        $treasuryAdmin = User::role('Treasury Admin')->first() ?? $this->adminUser;
+        $showTreasuryAdmin = $this->actingAs($treasuryAdmin)->get(route('imprests.show', $req));
+        $showTreasuryAdmin->assertStatus(200);
+        $showTreasuryAdmin->assertDontSee('Print / PDF Request');
+        $showTreasuryAdmin->assertDontSee(route('imprests.print', $req), false);
+
+        $indexTreasuryAdmin = $this->actingAs($treasuryAdmin)->get(route('imprests.index', ['search' => $req->reference_no]));
+        $indexTreasuryAdmin->assertStatus(200);
+        $indexTreasuryAdmin->assertDontSee(route('imprests.print', $req), false);
+
+        $this->actingAs($treasuryAdmin)
+            ->get(route('imprests.print', $req))
+            ->assertStatus(403);
+
+        // 6. Strict institutional isolation: user from another institution gets 403
         $otherInstUser = User::where('user_level', 'provincial_institution')
             ->whereNotNull('institution_id')
             ->where('institution_id', '!=', $this->institution->id)
@@ -902,5 +918,240 @@ class ImprestTypeSettingAndRequestTest extends TestCase
         $this->assertEquals(125000.00, (float) $item1->recommended_amount);
         $this->assertEquals(500000.00, (float) $item2->requested_amount);
         $this->assertEquals(400000.00, (float) $item2->recommended_amount);
+    }
+
+    public function test_full_release_workflow_approve_ready_list_cheque_submit_and_credit_institute_received_imprest(): void
+    {
+        $subProj = SubProject::where('code', '1')->orWhere('code', '001')->first() ?? SubProject::first();
+        $setting = ImprestTypeSetting::create([
+            'category'       => 'recurrent',
+            'sub_project_id' => $subProj->id,
+            'object_code'    => '1001',
+            'object_codes'   => ['1001'],
+            'name'           => 'Release Workflow Test Item ' . uniqid(),
+            'is_active'      => true,
+        ]);
+        $this->createdSettingIds[] = $setting->id;
+
+        $treasuryUser = User::role('Treasury User')->first();
+        $treasuryAdmin = User::role('Treasury Admin')->first() ?? $this->adminUser;
+        $instAdmin = User::role('Institution Admin')
+            ->where('institution_id', $this->institution->id)
+            ->first();
+
+        $this->assertNotNull($treasuryUser);
+        $this->assertNotNull($treasuryAdmin);
+
+        // Start from a Verified request (after Stages 1, 2, 3)
+        $req = InstitutionImprestRequest::create([
+            'institution_id'                    => $this->institution->id,
+            'financial_year_id'                 => $this->fy->id,
+            'request_type'                      => 'recurrent',
+            'month'                             => 12,
+            'requested_amount'                  => 1000000.00,
+            'recommended_amount'                => 900000.00,
+            'available_balance_at_verification' => 5000000.00,
+            'verifier_remarks'                  => 'Verified against December cashflow.',
+            'description'                       => 'December full release workflow test',
+            'status'                            => InstitutionImprestRequest::STATUS_VERIFIED,
+            'created_by_user_id'                => $this->instUser->id,
+            'verified_by_user_id'               => $treasuryUser->id,
+            'verified_at'                       => now(),
+            'reference_no'                      => 'IMP-REL-' . uniqid(),
+            'submitted_at'                      => '2026-12-10',
+        ]);
+        $this->createdRequestIds[] = $req->id;
+
+        $item = InstitutionImprestRequestItem::create([
+            'institution_imprest_request_id' => $req->id,
+            'imprest_type_setting_id'        => $setting->id,
+            'request_type'                   => 'recurrent',
+            'sub_project_id'                 => $subProj->id,
+            'item_name'                      => $setting->name,
+            'available_balance'              => 5000000.00,
+            'requested_amount'               => 1000000.00,
+            'recommended_amount'             => 900000.00,
+        ]);
+
+        // Stage 4: Treasury User cannot approve for release (403); Treasury Admin approves with adjustment -> ready_to_release
+        $this->actingAs($treasuryUser)->post(route('imprests.approve-for-release', $req), [
+            'approved_amount'       => '850,000.00',
+            'item_approved_amounts' => [$item->id => '850,000.00'],
+        ])->assertStatus(403);
+
+        $approveRes = $this->actingAs($treasuryAdmin)->post(route('imprests.approve-for-release', $req), [
+            'approved_amount'       => '850,000.00',
+            'admin_remarks'         => 'Approved with adjustment for December release.',
+            'item_approved_amounts' => [$item->id => '850,000.00'],
+        ]);
+        $approveRes->assertRedirect(route('imprests.ready-to-release'));
+
+        $req->refresh();
+        $item->refresh();
+        $this->assertEquals(InstitutionImprestRequest::STATUS_READY_TO_RELEASE, $req->status);
+        $this->assertEquals(850000.00, (float) $req->approved_amount);
+        $this->assertEquals(850000.00, (float) $item->approved_amount);
+
+        // Ready to Release List shows the request ordered by Institute & Type; Institution user gets 403
+        $this->actingAs($this->instUser)->get(route('imprests.ready-to-release'))->assertStatus(403);
+        $readyPage = $this->actingAs($treasuryUser)->get(route('imprests.ready-to-release', ['tab' => 'ready']));
+        $readyPage->assertStatus(200);
+        $readyPage->assertSee($req->reference_no);
+        $readyPage->assertSee('850,000.00');
+
+        // Before release approval, amount is still in pending_requested (NOT in total_received_imprest!)
+        $beforeAvail = $this->actingAs($this->instUser)->getJson(route('imprests.api.item-availability', [
+            'institution_id'          => $this->institution->id,
+            'financial_year_id'       => $this->fy->id,
+            'imprest_type_setting_id' => $setting->id,
+            'month'                   => 12,
+        ]));
+        $beforeAvail->assertStatus(200);
+        $this->assertEquals(0.00, (float) $beforeAvail->json('total_received_imprest'));
+        $this->assertEquals(850000.00, (float) $beforeAvail->json('pending_requested'));
+
+        // Stage 5: Treasury Admin cannot submit cheque (403); Treasury User selects & enters Cheque No & Date -> pending_release_approval
+        $chequeNo = 'CHQ-2026-' . rand(1000, 9999);
+        $chequeDate = '2026-12-16';
+        $chequePayload = [
+            'selected_ids'   => [$req->id],
+            'cheque_numbers' => [$req->id => $chequeNo],
+            'cheque_dates'   => [$req->id => $chequeDate],
+            'release_remarks'=> 'Cheque prepared and forwarded for release approval.',
+        ];
+        $this->actingAs($treasuryAdmin)->post(route('imprests.release.submit'), $chequePayload)->assertStatus(403);
+
+        $submitRelRes = $this->actingAs($treasuryUser)->post(route('imprests.release.submit'), $chequePayload);
+        $submitRelRes->assertRedirect(route('imprests.ready-to-release', ['tab' => 'pending_approval']));
+
+        $req->refresh();
+        $this->assertEquals(InstitutionImprestRequest::STATUS_PENDING_RELEASE_APPROVAL, $req->status);
+        $this->assertEquals($chequeNo, $req->release_cheque_number);
+        $this->assertEquals($chequeDate, $req->release_cheque_date->toDateString());
+
+        // Stage 6: Treasury User cannot approve release (403); Treasury Admin approves release -> released (Pending Institute User Receipt!)
+        $this->actingAs($treasuryUser)->post(route('imprests.approve-release', $req))->assertStatus(403);
+
+        $finalRes = $this->actingAs($treasuryAdmin)->post(route('imprests.release.approve-batch'), [
+            'selected_ids' => [$req->id],
+        ]);
+        $finalRes->assertRedirect(route('imprests.ready-to-release', ['tab' => 'released']));
+
+        $req->refresh();
+        $this->assertEquals(InstitutionImprestRequest::STATUS_RELEASED, $req->status);
+        $this->assertNotNull($req->release_approved_at);
+
+        $dist = $req->distributions()->latest('id')->first();
+        $this->assertNotNull($dist);
+        $this->assertEquals(850000.00, (float) $dist->released_amount);
+        $expectedHead = $this->institution->head_no ?: ($this->institution->vote_code ?: ($this->institution->code ?: 'INST'));
+        $this->assertStringStartsWith("IMP-PAY/{$this->fy->year}/{$expectedHead}/", $dist->payment_reference);
+        $payRef = $dist->payment_reference;
+
+        // Released tab shows the same IMP-PAY reference & Cheque No
+        $releasedTabRes = $this->actingAs($treasuryAdmin)->get(route('imprests.ready-to-release', ['tab' => 'released']));
+        $releasedTabRes->assertStatus(200);
+        $releasedTabRes->assertSee($payRef);
+        $releasedTabRes->assertSee($chequeNo);
+
+        // Second request sharing the EXACT SAME Cheque Number must succeed with its own unique IMP-PAY reference
+        $req2 = InstitutionImprestRequest::create([
+            'institution_id'               => $this->institution->id,
+            'financial_year_id'            => $this->fy->id,
+            'request_type'                 => 'capital',
+            'month'                        => 12,
+            'requested_amount'             => 250000.00,
+            'approved_amount'              => 250000.00,
+            'description'                  => 'Second request on same cheque',
+            'status'                       => InstitutionImprestRequest::STATUS_PENDING_RELEASE_APPROVAL,
+            'created_by_user_id'           => $this->instUser->id,
+            'release_cheque_number'        => $chequeNo,
+            'release_cheque_date'          => $chequeDate,
+            'release_submitted_by_user_id' => $treasuryUser->id,
+            'release_submitted_at'         => now(),
+            'reference_no'                 => 'IMP-REL2-' . uniqid(),
+            'submitted_at'                 => '2026-12-10',
+        ]);
+        $this->createdRequestIds[] = $req2->id;
+
+        $this->actingAs($treasuryAdmin)
+            ->post(route('imprests.approve-release', $req2))
+            ->assertRedirect(route('imprests.show', $req2));
+        $dist2 = $req2->distributions()->latest('id')->first();
+        $this->assertNotNull($dist2);
+        $this->assertNotEquals($payRef, $dist2->payment_reference);
+        $this->assertStringStartsWith("IMP-PAY/{$this->fy->year}/{$expectedHead}/", $dist2->payment_reference);
+
+        // Before Institute User enters Receipt No & Received Date, it MUST NOT yet be credited to total_received_imprest!
+        $beforeReceiptAvail = $this->actingAs($this->instUser)->getJson(route('imprests.api.item-availability', [
+            'institution_id'          => $this->institution->id,
+            'financial_year_id'       => $this->fy->id,
+            'imprest_type_setting_id' => $setting->id,
+            'month'                   => 12,
+        ]));
+        $beforeReceiptAvail->assertStatus(200);
+        $this->assertEquals(0.00, (float) $beforeReceiptAvail->json('total_received_imprest'));
+        $this->assertEquals(850000.00, (float) $beforeReceiptAvail->json('pending_requested'));
+
+        // Pending Receipt Acknowledgement appears on Received Imprests page for Institute User
+        $pendingRecPage = $this->actingAs($this->instUser)->get(route('imprests.received'));
+        $pendingRecPage->assertStatus(200);
+        $pendingRecPage->assertSee('Pending Receipt Acknowledgement');
+        $pendingRecPage->assertSee($req->reference_no);
+
+        // Stage 7: ONLY Institute User can acknowledge receipt (Institution Admin, Treasury User, Treasury Admin get 403)
+        $receiptNo = 'RCPT-2026-' . rand(1000, 9999);
+        $receivedDate = '2026-12-16';
+        $receiptPayload = [
+            'receipt_number'  => $receiptNo,
+            'received_date'   => $receivedDate,
+            'receipt_remarks' => 'Received cheque at institution cash book.',
+        ];
+        foreach (array_filter([$instAdmin, $treasuryUser, $treasuryAdmin]) as $nonInstUser) {
+            $this->actingAs($nonInstUser)
+                ->post(route('imprests.acknowledge-receipt', $req), $receiptPayload)
+                ->assertStatus(403);
+        }
+
+        // Institute User enters Receipt Number & Received Date -> NOW credited (STATUS_ISSUED) to Institute Received Imprests!
+        $ackRes = $this->actingAs($this->instUser)
+            ->post(route('imprests.acknowledge-receipt', $req), $receiptPayload);
+        $ackRes->assertRedirect(route('imprests.received'));
+
+        $req->refresh();
+        $this->assertEquals(InstitutionImprestRequest::STATUS_ISSUED, $req->status);
+        $this->assertEquals($receiptNo, $req->receipt_number);
+        $this->assertEquals($receivedDate, $req->received_date->toDateString());
+        $this->assertEquals($this->instUser->id, $req->received_by_user_id);
+
+        // NOW immediately credited to Institute User & Institute Admin Received Imprests and live availability!
+        $afterAvail = $this->actingAs($this->instUser)->getJson(route('imprests.api.item-availability', [
+            'institution_id'          => $this->institution->id,
+            'financial_year_id'       => $this->fy->id,
+            'imprest_type_setting_id' => $setting->id,
+            'month'                   => 12,
+        ]));
+        $afterAvail->assertStatus(200);
+        $this->assertEquals(850000.00, (float) $afterAvail->json('total_received_imprest'));
+        $this->assertEquals(850000.00, (float) $afterAvail->json('released_for_month'));
+        $this->assertEquals(0.00, (float) $afterAvail->json('pending_requested'));
+
+        $instUserRecPage = $this->actingAs($this->instUser)->get(route('imprests.received'));
+        $instUserRecPage->assertStatus(200);
+        $instUserRecPage->assertSee($payRef);
+        $instUserRecPage->assertSee($req->reference_no);
+        $instUserRecPage->assertSee($chequeNo);
+        $instUserRecPage->assertSee($receiptNo);
+        $instUserRecPage->assertSee('850,000.00');
+
+        if ($instAdmin) {
+            $instAdminRecPage = $this->actingAs($instAdmin)->get(route('imprests.received'));
+            $instAdminRecPage->assertStatus(200);
+            $instAdminRecPage->assertSee($payRef);
+            $instAdminRecPage->assertSee($req->reference_no);
+            $instAdminRecPage->assertSee($chequeNo);
+            $instAdminRecPage->assertSee($receiptNo);
+            $instAdminRecPage->assertSee('850,000.00');
+        }
     }
 }

@@ -102,16 +102,34 @@ Route::middleware(['auth'])->group(function () {
     // Institutions Management & Registration
     Route::resource('institutions', InstitutionController::class)->names('institutions');
 
-    // Imprest Management Module (4-Step Workflow: Request -> Certify -> Check Availability -> Issue)
+    // Imprest Management Module (6-Stage Workflow: Request -> Certify -> Verify -> Approve to Release List -> Cheque Submit -> Release Approve)
     Route::get('imprests/api/availability', [InstitutionImprestRequestController::class, 'apiAvailability'])
         ->name('imprests.api.availability');
     Route::get('imprests/api/item-availability', [InstitutionImprestRequestController::class, 'apiItemAvailability'])
         ->name('imprests.api.item-availability');
+    Route::get('imprests/ready-to-release', [InstitutionImprestRequestController::class, 'readyToRelease'])
+        ->name('imprests.ready-to-release');
+    Route::post('imprests/ready-to-release/submit', [InstitutionImprestRequestController::class, 'submitReleaseForApproval'])
+        ->name('imprests.release.submit');
+    Route::post('imprests/ready-to-release/approve-batch', [InstitutionImprestRequestController::class, 'approveReleaseBatch'])
+        ->name('imprests.release.approve-batch');
+    Route::get('imprests/received', [InstitutionImprestRequestController::class, 'receivedImprests'])
+        ->name('imprests.received');
+    Route::post('imprests/received/acknowledge-batch', [InstitutionImprestRequestController::class, 'acknowledgeReceiptBatch'])
+        ->name('imprests.acknowledge-receipt-batch');
     Route::resource('imprests', InstitutionImprestRequestController::class)->names('imprests');
     Route::post('imprests/{imprest}/certify', [InstitutionImprestRequestController::class, 'certify'])
         ->name('imprests.certify');
     Route::post('imprests/{imprest}/verify', [InstitutionImprestRequestController::class, 'verify'])
         ->name('imprests.verify');
+    Route::post('imprests/{imprest}/approve-for-release', [InstitutionImprestRequestController::class, 'approveForRelease'])
+        ->name('imprests.approve-for-release');
+    Route::post('imprests/{imprest}/approve-release', [InstitutionImprestRequestController::class, 'approveRelease'])
+        ->name('imprests.approve-release');
+    Route::post('imprests/{imprest}/return-release', [InstitutionImprestRequestController::class, 'returnReleaseToQueue'])
+        ->name('imprests.return-release');
+    Route::post('imprests/{imprest}/acknowledge-receipt', [InstitutionImprestRequestController::class, 'acknowledgeReceipt'])
+        ->name('imprests.acknowledge-receipt');
     Route::post('imprests/{imprest}/issue', [InstitutionImprestRequestController::class, 'issue'])
         ->name('imprests.issue');
     Route::post('imprests/{imprest}/reject', [InstitutionImprestRequestController::class, 'reject'])

@@ -14,13 +14,25 @@
                 Official 4-stage electronic workflow: Request &rarr; Institute Certification &rarr; Treasury Availability Check &rarr; Treasury Issuance
             </span>
         </div>
-        @if($user->canRequestImprest())
-            <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
+            @if($user->canRequestImprest())
                 <a href="{{ route('imprests.create') }}" class="btn btn-primary btn-sm">
                     <i class="bi bi-plus-circle me-1"></i> New Imprest Request
                 </a>
-            </div>
-        @endif
+            @endif
+            @if(!$isTreasury)
+                <a href="{{ route('imprests.received') }}" class="btn btn-outline-success btn-sm fw-semibold">
+                    <i class="bi bi-wallet2 me-1"></i> Received Imprests
+                </a>
+            @else
+                <a href="{{ route('imprests.ready-to-release') }}" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="bi bi-send-check me-1"></i> Ready to Release List
+                    @if((($readyToReleaseCount ?? 0) + ($pendingReleaseApprovalCount ?? 0)) > 0)
+                        <span class="badge bg-primary text-white ms-1">{{ ($readyToReleaseCount ?? 0) + ($pendingReleaseApprovalCount ?? 0) }}</span>
+                    @endif
+                </a>
+            @endif
+        </div>
     </div>
 
     <!-- 4-Step Process Banner -->
@@ -161,8 +173,11 @@
                     <option value="">All Statuses</option>
                     <option value="submitted" {{ request('status') === 'submitted' ? 'selected' : '' }}>1. Pending Institute Certification</option>
                     <option value="certified" {{ request('status') === 'certified' ? 'selected' : '' }}>2. Certified (At Treasury)</option>
-                    <option value="verified" {{ request('status') === 'verified' ? 'selected' : '' }}>3. Verified (Ready for Issue)</option>
-                    <option value="issued" {{ request('status') === 'issued' ? 'selected' : '' }}>4. Issued &amp; Settled</option>
+                    <option value="verified" {{ request('status') === 'verified' ? 'selected' : '' }}>3. Verified (Pending Admin Approval)</option>
+                    <option value="ready_to_release" {{ request('status') === 'ready_to_release' ? 'selected' : '' }}>4. Approved (Ready to Release)</option>
+                    <option value="pending_release_approval" {{ request('status') === 'pending_release_approval' ? 'selected' : '' }}>5. Pending Release Approval</option>
+                    <option value="released" {{ request('status') === 'released' ? 'selected' : '' }}>6. Released (Pending Institute Receipt)</option>
+                    <option value="issued" {{ request('status') === 'issued' ? 'selected' : '' }}>7. Received by Institute</option>
                     <option value="rejected" {{ request('status') === 'rejected' ? 'selected' : '' }}>Rejected</option>
                 </select>
             </div>
@@ -348,7 +363,11 @@
                                 </div>
                                 @if($req->isIssued())
                                     <div class="text-success font-monospace" style="font-size: 0.75rem;">
-                                        <i class="bi bi-check-circle me-1"></i>Issued: {{ number_format($req->total_released_amount, 2) }}
+                                        <i class="bi bi-check-circle me-1"></i>Issued: {{ number_format($req->total_released_amount ?: $req->effective_approved_amount, 2) }}
+                                    </div>
+                                @elseif($req->approved_amount !== null)
+                                    <div class="text-success font-monospace" style="font-size: 0.72rem;">
+                                        Approved: {{ number_format($req->approved_amount, 2) }}
                                     </div>
                                 @elseif($req->recommended_amount)
                                     <div class="text-primary font-monospace" style="font-size: 0.72rem;">
@@ -365,9 +384,15 @@
                                     @elseif($req->isCertified())
                                         <i class="bi bi-forward-fill me-1"></i>Stage 2: At Treasury
                                     @elseif($req->isVerified())
-                                        <i class="bi bi-check-circle me-1"></i>Stage 3: Ready for Issue
+                                        <i class="bi bi-check-circle me-1"></i>Stage 3: Verified
+                                    @elseif($req->isReadyToRelease())
+                                        <i class="bi bi-list-check me-1"></i>Stage 4: Ready to Release
+                                    @elseif($req->isPendingReleaseApproval())
+                                        <i class="bi bi-credit-card-2-front me-1"></i>Stage 5: Pending Release Approval
+                                    @elseif($req->isReleasedPendingReceipt())
+                                        <i class="bi bi-receipt-cutoff me-1"></i>Stage 6: Pending Institute Receipt
                                     @elseif($req->isIssued())
-                                        <i class="bi bi-cash-coin me-1"></i>Stage 4: Issued
+                                        <i class="bi bi-cash-coin me-1"></i>Received by Institute
                                     @elseif($req->isRejected())
                                         <i class="bi bi-x-circle me-1"></i>Rejected
                                     @else
@@ -385,7 +410,7 @@
                                         <i class="bi bi-eye"></i> Details
                                     </a>
 
-                                    @if($req->isCertifiedOrBeyond())
+                                    @if($req->isCertifiedOrBeyond() && !$user->isTreasuryAdmin())
                                         <a href="{{ route('imprests.print', $req) }}"
                                            target="_blank"
                                            class="btn btn-sm btn-outline-dark"
@@ -394,23 +419,41 @@
                                         </a>
                                     @endif
 
-                                    @if($req->isSubmitted() && ($user->isInstituteAdmin() || $user->isTreasuryAdmin()))
+                                    @if($req->isSubmitted() && $user->canCertifyImprest() && (int) $user->institution_id === (int) $req->institution_id)
                                         <a href="{{ route('imprests.show', $req) }}#certify-section" 
                                            class="btn btn-sm btn-outline-info" 
                                            title="Certify & Forward to Treasury">
                                             <i class="bi bi-pencil-check"></i> Certify
                                         </a>
-                                    @elseif($req->isCertified() && ($user->isTreasuryUser() || $user->isTreasuryAdmin()))
+                                    @elseif($req->isCertified() && $user->canVerifyImprest())
                                         <a href="{{ route('imprests.show', $req) }}#verify-section" 
                                            class="btn btn-sm btn-outline-warning" 
                                            title="Check Availability & Verify">
                                             <i class="bi bi-calculator"></i> Check
                                         </a>
                                     @elseif($req->isVerified() && $user->isTreasuryAdmin())
-                                        <a href="{{ route('imprests.show', $req) }}#issue-section" 
+                                        <a href="{{ route('imprests.show', $req) }}#approve-release-section" 
                                            class="btn btn-sm btn-outline-success" 
-                                           title="Issue Imprest">
-                                            <i class="bi bi-cash-stack"></i> Issue
+                                           title="Approve & Add to Ready to Release List">
+                                            <i class="bi bi-check2-square"></i> Approve
+                                        </a>
+                                    @elseif($req->isReadyToRelease() && $user->canVerifyImprest())
+                                        <a href="{{ route('imprests.ready-to-release', ['tab' => 'ready']) }}" 
+                                           class="btn btn-sm btn-outline-primary" 
+                                           title="Enter Cheque Details & Submit for Release Approval">
+                                            <i class="bi bi-send-check"></i> Release
+                                        </a>
+                                    @elseif($req->isPendingReleaseApproval() && $user->isTreasuryAdmin())
+                                        <a href="{{ route('imprests.show', $req) }}#final-release-section" 
+                                           class="btn btn-sm btn-success text-white" 
+                                           title="Approve Final Release">
+                                            <i class="bi bi-patch-check"></i> Approve Release
+                                        </a>
+                                    @elseif($req->isReleasedPendingReceipt() && $user->canRequestImprest() && (int) $user->institution_id === (int) $req->institution_id)
+                                        <a href="{{ route('imprests.show', $req) }}#acknowledge-receipt-section" 
+                                           class="btn btn-sm btn-success text-white" 
+                                           title="Enter Receipt Number & Received Date">
+                                            <i class="bi bi-receipt"></i> Receive
                                         </a>
                                     @elseif($req->isIssued())
                                         <a href="{{ route('imprests.voucher', $req) }}" 

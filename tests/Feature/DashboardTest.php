@@ -63,6 +63,13 @@ class DashboardTest extends TestCase
             ->where('institution_id', $instUser->institution_id)
             ->first();
         if ($instAdmin) {
+            // Institution Admin sees Certify Imprests button (not Request Imprest) on dashboard
+            $adminDashRes = $this->actingAs($instAdmin)->get('/dashboard');
+            $adminDashRes->assertStatus(200);
+            $adminDashRes->assertSee('Certify Imprests');
+            $adminDashRes->assertSee(route('imprests.index', ['status' => 'submitted']), false);
+            $adminDashRes->assertDontSee('Request Imprest');
+
             // Institution Admin sees Institutional Jurisdiction on their own profile, but has NO User Management access
             $adminProfileRes = $this->actingAs($instAdmin)->get(route('users.show', $instAdmin));
             $adminProfileRes->assertStatus(200);

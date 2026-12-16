@@ -336,6 +336,55 @@ class User extends Authenticatable
             ]);
     }
 
+    /**
+     * Strictly determine if this user is a Provincial Institution Admin (Stage 2)
+     * authorized to certify Imprest Requests and forward them to Treasury.
+     */
+    public function canCertifyImprest(): bool
+    {
+        return $this->hasRole(['Institution Admin', 'Institution Administrator'])
+            && !empty($this->institution_id)
+            && !$this->hasRole([
+                'Super Admin',
+                'Super Administrator',
+                'Treasury Admin',
+                'Treasury Administrator',
+                'Treasury User',
+                'Treasury Officer',
+                'Treasury Finance Officer',
+                'Budget Officer',
+                'Provincial Treasury Admin',
+                'Approver',
+                'Auditor',
+            ]);
+    }
+
+    /**
+     * Strictly determine if this user is a Treasury User (Stage 3)
+     * authorized to check availability, adjust recommended amounts, and verify Imprest Requests.
+     */
+    public function canVerifyImprest(): bool
+    {
+        return $this->hasRole([
+                'Treasury User',
+                'Treasury Officer',
+                'Treasury Finance Officer',
+                'Budget Officer',
+            ])
+            && !$this->hasRole([
+                'Super Admin',
+                'Super Administrator',
+                'Treasury Admin',
+                'Treasury Administrator',
+                'Provincial Treasury Admin',
+                'Approver',
+                'Institution Admin',
+                'Institution Administrator',
+                'Institution User',
+                'Institution Officer',
+            ]);
+    }
+
     public function isAuditor(): bool
     {
         return $this->hasRole(['Auditor']);
