@@ -14,11 +14,13 @@
                 Official 4-stage electronic workflow: Request &rarr; Institute Certification &rarr; Treasury Availability Check &rarr; Treasury Issuance
             </span>
         </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('imprests.create') }}" class="btn btn-primary btn-sm">
-                <i class="bi bi-plus-circle me-1"></i> New Imprest Request
-            </a>
-        </div>
+        @if($user->canRequestImprest())
+            <div class="d-flex gap-2">
+                <a href="{{ route('imprests.create') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-plus-circle me-1"></i> New Imprest Request
+                </a>
+            </div>
+        @endif
     </div>
 
     <!-- 4-Step Process Banner -->
@@ -426,9 +428,11 @@
                             <td colspan="7" class="text-center py-5 text-muted">
                                 <i class="bi bi-cash-stack fs-1 d-block mb-2 text-secondary"></i>
                                 <div>No imprest requests found matching the criteria.</div>
-                                <a href="{{ route('imprests.create') }}" class="btn btn-primary btn-sm mt-3">
-                                    <i class="bi bi-plus-circle me-1"></i> Create First Imprest Request
-                                </a>
+                                @if($user->canRequestImprest())
+                                    <a href="{{ route('imprests.create') }}" class="btn btn-primary btn-sm mt-3">
+                                        <i class="bi bi-plus-circle me-1"></i> Create First Imprest Request
+                                    </a>
+                                @endif
                             </td>
                         </tr>
                     @endforelse

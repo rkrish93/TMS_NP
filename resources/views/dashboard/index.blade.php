@@ -93,7 +93,7 @@
             </div>
             <div class="col-lg-4 text-lg-end">
                 <div class="d-flex flex-wrap justify-content-lg-end gap-2">
-                    @if(Auth::user()->canAccessMenu('request-imprest'))
+                    @if(Auth::user()->canRequestImprest())
                         <a href="{{ route('imprests.create') }}" class="btn btn-warning text-dark fw-semibold btn-sm px-3 py-2 shadow-sm">
                             <i class="bi bi-plus-circle-fill me-1"></i> Request Imprest
                         </a>
@@ -532,7 +532,7 @@
                     <h6 class="fw-bold text-dark mb-0">
                         <i class="bi bi-receipt-cutoff text-primary me-1"></i> Recent Imprest Requests
                     </h6>
-                    @if(Auth::user()->canAccessMenu('request-imprest'))
+                    @if(Auth::user()->canRequestImprest())
                         <a href="{{ route('imprests.create') }}" class="btn btn-sm btn-primary py-1 px-2" style="font-size: 0.75rem;">
                             <i class="bi bi-plus-lg me-1"></i> New Request
                         </a>

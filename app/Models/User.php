@@ -311,6 +311,31 @@ class User extends Authenticatable
         ]);
     }
 
+    /**
+     * Strictly determine if this user is a Provincial Institution User (Stage 1)
+     * authorized to create and submit Imprest Requests.
+     */
+    public function canRequestImprest(): bool
+    {
+        return $this->hasRole(['Institution User', 'Institution Officer'])
+            && !empty($this->institution_id)
+            && !$this->hasRole([
+                'Super Admin',
+                'Super Administrator',
+                'Treasury Admin',
+                'Treasury Administrator',
+                'Treasury User',
+                'Treasury Officer',
+                'Treasury Finance Officer',
+                'Budget Officer',
+                'Provincial Treasury Admin',
+                'Approver',
+                'Auditor',
+                'Institution Admin',
+                'Institution Administrator',
+            ]);
+    }
+
     public function isAuditor(): bool
     {
         return $this->hasRole(['Auditor']);

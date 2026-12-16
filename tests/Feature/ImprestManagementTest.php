@@ -37,26 +37,39 @@ class ImprestManagementTest extends TestCase
         $this->institution = Institution::where('head_no', '450')->orWhere('name', 'like', '%Health%')->first() ?? Institution::first();
 
         // 4 Key Workflow Users
-        $this->instituteUser = User::where('email', 'rdhs.jaffna@npc.gov.lk')->first() ?? User::factory()->create();
-        $this->instituteAdmin = User::where('email', 'rdhs.admin@npc.gov.lk')->first() ?? User::factory()->create();
-        $this->treasuryUser = User::where('email', 'officer@npc.gov.lk')->first() ?? User::factory()->create();
-        $this->treasuryAdmin = User::where('email', 'admin@npc.gov.lk')->first() ?? User::factory()->create();
+        $this->instituteUser = User::where('email', 'rdhs.jaffna@npc.gov.lk')->first()
+            ?? User::role('Institution User')->whereNotNull('institution_id')->first()
+            ?? User::factory()->create();
+        $this->instituteAdmin = User::where('email', 'rdhs.admin@npc.gov.lk')->first()
+            ?? User::role('Institution Admin')->whereNotNull('institution_id')->first()
+            ?? User::factory()->create();
+        $this->treasuryUser = User::where('email', 'officer@npc.gov.lk')->first()
+            ?? User::role('Treasury User')->first()
+            ?? User::factory()->create();
+        $this->treasuryAdmin = User::where('email', 'admin@npc.gov.lk')->first()
+            ?? User::role('Treasury Admin')->first()
+            ?? User::factory()->create();
 
         // Ensure roles and institution affiliation
         $this->instituteUser->institution_id = $this->institution->id;
+        $this->instituteUser->user_level = 'provincial_institution';
         $this->instituteUser->save();
 
         $this->instituteAdmin->institution_id = $this->institution->id;
+        $this->instituteAdmin->user_level = 'provincial_institution';
         $this->instituteAdmin->save();
 
+        if (!$this->instituteUser->hasRole('Institution User')) {
+            $this->instituteUser->syncRoles(['Institution User']);
+        }
         if (!$this->instituteAdmin->hasRole('Institution Admin')) {
-            $this->instituteAdmin->assignRole('Institution Admin');
+            $this->instituteAdmin->syncRoles(['Institution Admin']);
         }
         if (!$this->treasuryUser->hasRole('Treasury User')) {
-            $this->treasuryUser->assignRole('Treasury User');
+            $this->treasuryUser->syncRoles(['Treasury User']);
         }
         if (!$this->treasuryAdmin->hasRole('Super Admin') && !$this->treasuryAdmin->hasRole('Treasury Admin')) {
-            $this->treasuryAdmin->assignRole('Treasury Admin');
+            $this->treasuryAdmin->syncRoles(['Treasury Admin']);
         }
     }
 
@@ -284,6 +297,40 @@ class ImprestManagementTest extends TestCase
         $this->assertArrayHasKey('available_balance', $data);
         $this->assertGreaterThanOrEqual(0, $data['available_balance']);
         $this->assertEquals($data['total_distributed'] - $data['total_issued'], $data['available_balance']);
+    }
+
+    public function test_only_institute_user_can_create_or_submit_imprest_request(): void
+    {
+        $payload = [
+            'institution_id'    => $this->institution->id,
+            'financial_year_id' => $this->financialYear->id,
+            'vote_id'           => $this->vote->id,
+            'financial_head_id' => $this->head->id,
+            'month'             => 5,
+            'requested_amount'  => 500000.00,
+            'description'       => 'Unauthorized role imprest request attempt',
+        ];
+
+        foreach ([$this->instituteAdmin, $this->treasuryUser, $this->treasuryAdmin] as $nonInstituteUser) {
+            $this->actingAs($nonInstituteUser)
+                ->get(route('imprests.create'))
+                ->assertStatus(403);
+
+            $this->actingAs($nonInstituteUser)
+                ->post(route('imprests.store'), $payload)
+                ->assertStatus(403);
+
+            $indexRes = $this->actingAs($nonInstituteUser)->get(route('imprests.index'));
+            $indexRes->assertStatus(200);
+            $indexRes->assertDontSee('New Imprest Request');
+            $indexRes->assertDontSee(route('imprests.create'), false);
+        }
+
+        // Institute User CAN access create page & see Request Imprest buttons
+        $instIndex = $this->actingAs($this->instituteUser)->get(route('imprests.index'));
+        $instIndex->assertStatus(200);
+        $instIndex->assertSee('New Imprest Request');
+        $instIndex->assertSee(route('imprests.create'), false);
     }
 
     public function test_voucher_page_renders_for_issued_imprest(): void

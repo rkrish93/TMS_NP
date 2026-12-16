@@ -212,8 +212,106 @@
     </form>
 </div>
 
-<!-- Summary Confirmation Modal (Shown BEFORE storing!) -->
+<!-- Request Item Card & Summary Modal Styles -->
 <style>
+    .request-item-card {
+        background: #ffffff;
+        border: 1px solid #dbe4ee;
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(14, 41, 66, 0.04);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .request-item-card:hover,
+    .request-item-card:focus-within {
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 12px rgba(14, 41, 66, 0.06);
+    }
+    .item-position-strip {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-left: 3px solid var(--npc-primary, #0e2942);
+        border-radius: 7px;
+        padding: 0.55rem 0.9rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .item-position-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 0.95rem;
+    }
+    .item-position-row + .item-position-row {
+        padding-top: 0.45rem;
+        border-top: 1px dashed #e2e8f0;
+    }
+    .item-position-strip.is-empty {
+        opacity: 0.65;
+    }
+    .item-position-strip.is-excess {
+        background: #fffbeb;
+        border-color: #fde68a;
+        border-left-color: #d97706;
+    }
+    .item-position-strip.is-excess .item-position-row + .item-position-row {
+        border-top-color: #fde68a;
+    }
+    .item-pos-metric {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.35rem;
+        font-size: 0.78rem;
+        line-height: 1.4;
+        white-space: nowrap;
+    }
+    .item-pos-metric i {
+        font-size: 0.78rem;
+    }
+    .item-pos-label {
+        color: #475569;
+        font-weight: 500;
+    }
+    .item-pos-val {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        font-size: 0.8rem;
+        letter-spacing: -0.01em;
+    }
+    .item-pos-val.val-net {
+        color: #0e2942;
+    }
+    .item-pos-val.val-pending {
+        color: #b45309;
+    }
+    .item-pos-val.val-balance {
+        color: #1d4ed8;
+    }
+    .item-pos-val.val-balance.is-excess {
+        color: #b45309;
+    }
+    .item-pos-val.val-received {
+        color: #15803d;
+    }
+    .item-pos-val.val-month {
+        color: #0f766e;
+    }
+    .item-pos-divider {
+        width: 1px;
+        height: 14px;
+        background: #cbd5e1;
+        flex-shrink: 0;
+    }
+    @media (max-width: 767.98px) {
+        .item-pos-divider {
+            display: none;
+        }
+        .item-pos-metric {
+            white-space: normal;
+        }
+    }
     .imprest-summary-modal .modal-dialog {
         max-width: 920px;
     }
@@ -425,7 +523,7 @@
                             <tr>
                                 <th class="text-center" style="width: 52px;">#</th>
                                 <th>Imprest Item</th>
-                                <th class="text-end">Allocation Balance</th>
+                                <th class="text-end">Balance Allocation</th>
                                 <th class="text-end">Requested Amount</th>
                                 <th class="ps-4" style="min-width: 170px;">Remarks</th>
                             </tr>
@@ -595,27 +693,86 @@ document.addEventListener('DOMContentLoaded', function () {
         grandTotalDisplay.textContent = formatLkr(total);
     }
 
+    function getSelectedMonthName() {
+        return monthSelect?.options[monthSelect.selectedIndex]?.text?.trim() || 'This Month';
+    }
+
+    function syncRowBalanceIndicator(row) {
+        const strip = row.querySelector('.item-position-strip');
+        const availDisplay = row.querySelector('.item-available-balance');
+        const availRaw = parseFloat(row.querySelector('.item-available-raw')?.value || '0');
+        const settingId = row.querySelector('.item-setting-select')?.value;
+        const reqType = requestTypeSelect?.value;
+        const reqAmt = parseAmount(
+            row.querySelector('.item-requested-amount-raw')?.value ||
+            row.querySelector('.item-requested-amount')?.value
+        );
+
+        const isExcess = Boolean(
+            settingId &&
+            reqType !== 'line_ministry' &&
+            !isNaN(reqAmt) &&
+            reqAmt > 0 &&
+            reqAmt > availRaw
+        );
+
+        if (strip) {
+            strip.classList.toggle('is-excess', isExcess);
+        }
+        if (availDisplay) {
+            availDisplay.classList.toggle('is-excess', isExcess);
+        }
+    }
+
     function fetchRowAvailability(row) {
         const settingId = row.querySelector('.item-setting-select')?.value;
         const instId = instInput?.value;
         const fyId = fySelect?.value;
+        const monthVal = monthSelect?.value || '';
+        const strip = row.querySelector('.item-position-strip');
+        const netDisplay = row.querySelector('.item-net-allocation');
+        const netHidden = row.querySelector('.item-net-allocation-raw');
+        const pendingDisplay = row.querySelector('.item-pending-requested');
+        const pendingHidden = row.querySelector('.item-pending-requested-raw');
         const availDisplay = row.querySelector('.item-available-balance');
         const availHidden = row.querySelector('.item-available-raw');
         const receivedDisplay = row.querySelector('.item-received-imprest');
         const receivedHidden = row.querySelector('.item-received-imprest-raw');
+        const monthDisplay = row.querySelector('.item-received-month');
+        const monthHidden = row.querySelector('.item-received-month-raw');
+        const monthLabel = row.querySelector('.item-month-label');
+
+        if (monthLabel) {
+            monthLabel.textContent = getSelectedMonthName();
+        }
+
+        const seq = String((parseInt(row.dataset.fetchSeq || '0', 10) || 0) + 1);
+        row.dataset.fetchSeq = seq;
 
         if (!settingId || !instId || !fyId) {
-            availDisplay.value = 'LKR 0.00';
-            availHidden.value = '0';
-            if (receivedDisplay) receivedDisplay.value = 'LKR 0.00';
+            if (netDisplay) netDisplay.textContent = 'LKR 0.00';
+            if (netHidden) netHidden.value = '0';
+            if (pendingDisplay) pendingDisplay.textContent = 'LKR 0.00';
+            if (pendingHidden) pendingHidden.value = '0';
+            if (availDisplay) availDisplay.textContent = 'LKR 0.00';
+            if (availHidden) availHidden.value = '0';
+            if (receivedDisplay) receivedDisplay.textContent = 'LKR 0.00';
             if (receivedHidden) receivedHidden.value = '0';
+            if (monthDisplay) monthDisplay.textContent = 'LKR 0.00';
+            if (monthHidden) monthHidden.value = '0';
+            if (strip) strip.classList.add('is-empty');
+            syncRowBalanceIndicator(row);
             return;
         }
 
-        availDisplay.value = 'Checking...';
-        if (receivedDisplay) receivedDisplay.value = 'Checking...';
+        if (strip) strip.classList.remove('is-empty');
+        if (netDisplay) netDisplay.textContent = 'Checking...';
+        if (pendingDisplay) pendingDisplay.textContent = 'Checking...';
+        if (availDisplay) availDisplay.textContent = 'Checking...';
+        if (receivedDisplay) receivedDisplay.textContent = 'Checking...';
+        if (monthDisplay) monthDisplay.textContent = 'Checking...';
 
-        const url = `${apiAvailabilityUrl}?institution_id=${encodeURIComponent(instId)}&financial_year_id=${encodeURIComponent(fyId)}&imprest_type_setting_id=${encodeURIComponent(settingId)}`;
+        const url = `${apiAvailabilityUrl}?institution_id=${encodeURIComponent(instId)}&financial_year_id=${encodeURIComponent(fyId)}&imprest_type_setting_id=${encodeURIComponent(settingId)}&month=${encodeURIComponent(monthVal)}`;
 
         fetch(url, { headers: { 'Accept': 'application/json' } })
             .then(resp => {
@@ -623,26 +780,62 @@ document.addEventListener('DOMContentLoaded', function () {
                 return resp.json();
             })
             .then(data => {
+                if (row.dataset.fetchSeq !== seq) return;
+
+                const netAlloc = parseFloat(data.total_allocated || 0);
+                const pendingReq = parseFloat(data.pending_requested || 0);
                 const bal = parseFloat(data.available_balance || 0);
                 const received = parseFloat(data.total_received_imprest || 0);
-                availHidden.value = bal;
+                const receivedMonth = parseFloat(data.released_for_month || 0);
+
+                if (netHidden) netHidden.value = netAlloc;
+                if (pendingHidden) pendingHidden.value = pendingReq;
+                if (availHidden) availHidden.value = bal;
                 if (receivedHidden) receivedHidden.value = received;
+                if (monthHidden) monthHidden.value = receivedMonth;
+
+                if (netDisplay) {
+                    netDisplay.textContent = data.formatted_allocated !== undefined
+                        ? 'LKR ' + data.formatted_allocated
+                        : formatLkr(netAlloc);
+                }
+                if (pendingDisplay) {
+                    pendingDisplay.textContent = data.formatted_pending_requested !== undefined
+                        ? 'LKR ' + data.formatted_pending_requested
+                        : formatLkr(pendingReq);
+                }
                 if (receivedDisplay) {
-                    receivedDisplay.value = data.formatted_received_imprest !== undefined
+                    receivedDisplay.textContent = data.formatted_received_imprest !== undefined
                         ? 'LKR ' + data.formatted_received_imprest
                         : formatLkr(received);
                 }
-                if (data.is_line_ministry && bal === 0) {
-                    availDisplay.value = 'Line Ministry Fund (LKR 0.00)';
-                } else {
-                    availDisplay.value = 'LKR ' + data.formatted_available;
+                if (monthDisplay) {
+                    monthDisplay.textContent = data.formatted_released_for_month !== undefined
+                        ? 'LKR ' + data.formatted_released_for_month
+                        : formatLkr(receivedMonth);
                 }
+                if (availDisplay) {
+                    if (data.is_line_ministry && bal === 0) {
+                        availDisplay.textContent = 'Line Ministry Fund (LKR 0.00)';
+                    } else {
+                        availDisplay.textContent = 'LKR ' + data.formatted_available;
+                    }
+                }
+                syncRowBalanceIndicator(row);
             })
             .catch(() => {
-                availDisplay.value = 'LKR 0.00';
-                availHidden.value = '0';
-                if (receivedDisplay) receivedDisplay.value = 'LKR 0.00';
+                if (row.dataset.fetchSeq !== seq) return;
+                if (netDisplay) netDisplay.textContent = 'LKR 0.00';
+                if (netHidden) netHidden.value = '0';
+                if (pendingDisplay) pendingDisplay.textContent = 'LKR 0.00';
+                if (pendingHidden) pendingHidden.value = '0';
+                if (availDisplay) availDisplay.textContent = 'LKR 0.00';
+                if (availHidden) availHidden.value = '0';
+                if (receivedDisplay) receivedDisplay.textContent = 'LKR 0.00';
                 if (receivedHidden) receivedHidden.value = '0';
+                if (monthDisplay) monthDisplay.textContent = 'LKR 0.00';
+                if (monthHidden) monthHidden.value = '0';
+                syncRowBalanceIndicator(row);
             });
     }
 
@@ -695,13 +888,15 @@ document.addEventListener('DOMContentLoaded', function () {
     function addItemRow(category, preset = {}) {
         const idx = rowCounter++;
         const card = document.createElement('div');
-        card.className = 'request-item-card p-3 rounded-3 border bg-light bg-opacity-50';
+        card.className = 'request-item-card p-3';
 
         const optionsHtml = buildSettingOptionsHtml(category, preset.imprest_type_setting_id || '');
         const presetAmt = preset.requested_amount !== undefined && preset.requested_amount !== null && preset.requested_amount !== ''
             ? formatAmountInputValue(preset.requested_amount, true)
             : { formatted: '', raw: '' };
         const remVal = preset.remarks !== undefined && preset.remarks !== null ? preset.remarks : '';
+        const selectedMonthName = getSelectedMonthName();
+        const isEmptyClass = preset.imprest_type_setting_id ? '' : 'is-empty';
 
         card.innerHTML = `
             <div class="d-flex justify-content-between align-items-center mb-2">
@@ -710,8 +905,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <i class="bi bi-trash"></i> Remove
                 </button>
             </div>
-            <div class="row g-3">
-                <div class="col-lg-3 col-md-6">
+            <div class="row g-3 align-items-end">
+                <div class="col-lg-7 col-md-6">
                     <label class="form-label small fw-bold text-dark mb-1">
                         Select ${categoryLabels[category] || 'Imprest'} Item <span class="text-danger">*</span>
                     </label>
@@ -719,26 +914,12 @@ document.addEventListener('DOMContentLoaded', function () {
                         ${optionsHtml}
                     </select>
                 </div>
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label small fw-bold text-dark mb-1">
-                        Allocation Balance (LKR) <i class="bi bi-lock-fill text-muted ms-1" title="Read-only Allocation Balance"></i>
-                    </label>
-                    <input type="hidden" class="item-available-raw" value="0">
-                    <input type="text" class="form-control form-control-sm font-monospace fw-bold text-primary bg-light item-available-balance" value="LKR 0.00" readonly disabled tabindex="-1" style="cursor: not-allowed;">
-                </div>
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label small fw-bold text-dark mb-1">
-                        Total Received Imprest (LKR) <i class="bi bi-lock-fill text-muted ms-1" title="Total Issued / Received Imprest"></i>
-                    </label>
-                    <input type="hidden" class="item-received-imprest-raw" value="0">
-                    <input type="text" class="form-control form-control-sm font-monospace fw-bold bg-light item-received-imprest" value="LKR 0.00" readonly disabled tabindex="-1" style="color: #0e2942; cursor: not-allowed;">
-                </div>
-                <div class="col-lg-3 col-md-6">
+                <div class="col-lg-5 col-md-6">
                     <label class="form-label small fw-bold text-dark mb-1">
                         Request Amount (LKR) <span class="text-danger">*</span>
                     </label>
                     <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-white fw-bold">LKR</span>
+                        <span class="input-group-text bg-light fw-bold text-secondary">LKR</span>
                         <input type="hidden"
                                name="items[${idx}][requested_amount]"
                                class="item-requested-amount-raw"
@@ -750,6 +931,47 @@ document.addEventListener('DOMContentLoaded', function () {
                                value="${presetAmt.formatted}"
                                placeholder="0.00"
                                required>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <input type="hidden" class="item-net-allocation-raw" value="0">
+                    <input type="hidden" class="item-pending-requested-raw" value="0">
+                    <input type="hidden" class="item-available-raw" value="0">
+                    <input type="hidden" class="item-received-imprest-raw" value="0">
+                    <input type="hidden" class="item-received-month-raw" value="0">
+                    <div class="item-position-strip ${isEmptyClass}">
+                        <div class="item-position-row">
+                            <span class="item-pos-metric" title="Approved Allocation + Supplementary − Withdrawal">
+                                <i class="bi bi-bank" style="color: #0e2942;"></i>
+                                <span class="item-pos-label">Net Allocation:</span>
+                                <span class="item-pos-val val-net item-net-allocation">LKR 0.00</span>
+                            </span>
+                            <span class="item-pos-divider" aria-hidden="true"></span>
+                            <span class="item-pos-metric" title="Submitted, Certified, or Verified requests awaiting Treasury payment">
+                                <i class="bi bi-hourglass-split" style="color: #b45309;"></i>
+                                <span class="item-pos-label">Already Requested (Not Paid):</span>
+                                <span class="item-pos-val val-pending item-pending-requested">LKR 0.00</span>
+                            </span>
+                            <span class="item-pos-divider" aria-hidden="true"></span>
+                            <span class="item-pos-metric" title="Net Allocation − Imprest Received − Already Requested (Not Paid)">
+                                <i class="bi bi-wallet2 text-primary"></i>
+                                <span class="item-pos-label">Balance Allocation:</span>
+                                <span class="item-pos-val val-balance item-available-balance">LKR 0.00</span>
+                            </span>
+                        </div>
+                        <div class="item-position-row">
+                            <span class="item-pos-metric">
+                                <i class="bi bi-check-circle text-success"></i>
+                                <span class="item-pos-label">Imprest Received up to now:</span>
+                                <span class="item-pos-val val-received item-received-imprest">LKR 0.00</span>
+                            </span>
+                            <span class="item-pos-divider" aria-hidden="true"></span>
+                            <span class="item-pos-metric">
+                                <i class="bi bi-calendar-check" style="color: #0f766e;"></i>
+                                <span class="item-pos-label">Imprest Received for this Month (<span class="item-month-label">${selectedMonthName}</span>):</span>
+                                <span class="item-pos-val val-month item-received-month">LKR 0.00</span>
+                            </span>
+                        </div>
                     </div>
                 </div>
                 <div class="col-12">
@@ -818,6 +1040,7 @@ document.addEventListener('DOMContentLoaded', function () {
             this.setSelectionRange(newPos, newPos);
 
             syncAmountValidity(this, amtRawInput);
+            syncRowBalanceIndicator(card);
             recalculateGrandTotal();
         });
 
@@ -825,6 +1048,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (this.value.trim() === '') {
                 amtRawInput.value = '';
                 syncAmountValidity(this, amtRawInput);
+                syncRowBalanceIndicator(card);
                 recalculateGrandTotal();
                 return;
             }
@@ -832,6 +1056,7 @@ document.addEventListener('DOMContentLoaded', function () {
             this.value = formatted;
             amtRawInput.value = raw;
             syncAmountValidity(this, amtRawInput);
+            syncRowBalanceIndicator(card);
             recalculateGrandTotal();
         });
 
@@ -938,6 +1163,16 @@ document.addEventListener('DOMContentLoaded', function () {
             itemsContainer.querySelectorAll('.request-item-card').forEach(fetchRowAvailability);
         });
     }
+    if (monthSelect) {
+        monthSelect.addEventListener('change', function () {
+            const mName = getSelectedMonthName();
+            itemsContainer.querySelectorAll('.request-item-card').forEach(card => {
+                const lbl = card.querySelector('.item-month-label');
+                if (lbl) lbl.textContent = mName;
+                fetchRowAvailability(card);
+            });
+        });
+    }
 
     if (addBtn) {
         addBtn.addEventListener('click', function () {
@@ -1036,7 +1271,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const sel = row.querySelector('.item-setting-select');
             const selectedOption = sel.options[sel.selectedIndex];
             const itemName = selectedOption?.dataset?.originalLabel || selectedOption?.text || '-';
-            const availText = row.querySelector('.item-available-balance')?.value || 'LKR 0.00';
+            const availText = row.querySelector('.item-available-balance')?.textContent?.trim() || 'LKR 0.00';
             const availRaw = parseFloat(row.querySelector('.item-available-raw')?.value || '0');
             const reqAmt = parseAmount(
                 row.querySelector('.item-requested-amount-raw')?.value ||

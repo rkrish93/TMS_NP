@@ -425,7 +425,7 @@
             );
             $canSeeImprestMenu = $authUser && (
                 $authUser->canAccessMenu('view-imprest') ||
-                $authUser->canAccessMenu('request-imprest')
+                $authUser->canRequestImprest()
             );
             $canSeeSettingsMenu = $authUser && (
                 $authUser->canAccessMenu('manage-imprest-type-settings')
@@ -517,7 +517,7 @@
                         <span>Institution Imprests</span>
                     </a>
                 @endif
-                @if($authUser->canAccessMenu('request-imprest'))
+                @if($authUser->canRequestImprest())
                     <a href="{{ route('imprests.create') }}" class="nav-link {{ request()->routeIs('imprests.create') ? 'active' : '' }}">
                         <i class="bi bi-plus-circle"></i>
                         <span>Request Imprest</span>
@@ -677,7 +677,7 @@
                         @if($authUser && $authUser->canAccessMenu('manage-tod-imprest-types'))
                             <li><a class="dropdown-item" href="{{ route('tod-imprest-types.create') }}"><i class="bi bi-tag-fill me-2 text-primary"></i>New TOD Imprest Type</a></li>
                         @endif
-                        @if($authUser && $authUser->canAccessMenu('request-imprest'))
+                        @if($authUser && $authUser->canRequestImprest())
                             <li><a class="dropdown-item" href="{{ route('imprests.create') }}"><i class="bi bi-cash-coin me-2 text-warning"></i><strong>Institution Imprest Request</strong></a></li>
                         @endif
                         @if($authUser && $authUser->canAccessMenu('manage-imprest-type-settings'))

@@ -9,11 +9,14 @@ class StoreImprestRequestRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
-        if ($user && $user->isRestrictedToInstitution()) {
-            if ($this->filled('institution_id') && (int)$this->input('institution_id') !== (int)$user->institution_id) {
-                return false;
-            }
+        if (!$user || !$user->canRequestImprest()) {
+            return false;
         }
+
+        if ($this->filled('institution_id') && (int) $this->input('institution_id') !== (int) $user->institution_id) {
+            return false;
+        }
+
         return true;
     }
 

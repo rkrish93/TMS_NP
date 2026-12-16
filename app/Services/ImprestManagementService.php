@@ -275,8 +275,8 @@ class ImprestManagementService
             }
         }
 
-        // Subtract already submitted/certified/verified/issued request items for this Institution + FY + Setting
-        $usedQuery = InstitutionImprestRequestItem::where('imprest_type_setting_id', $setting->id)
+        // Already requested (Submitted / Certified / Verified) but not yet paid/issued
+        $pendingRequested = (float) InstitutionImprestRequestItem::where('imprest_type_setting_id', $setting->id)
             ->whereHas('imprestRequest', function ($q) use ($institutionId, $financialYearId, $excludeRequestId) {
                 $q->where('institution_id', $institutionId)
                   ->where('financial_year_id', $financialYearId)
@@ -284,12 +284,13 @@ class ImprestManagementService
                       InstitutionImprestRequest::STATUS_SUBMITTED,
                       InstitutionImprestRequest::STATUS_CERTIFIED,
                       InstitutionImprestRequest::STATUS_VERIFIED,
-                      InstitutionImprestRequest::STATUS_ISSUED,
                   ]);
                 if ($excludeRequestId) {
                     $q->where('id', '!=', $excludeRequestId);
                 }
-            });
+            })
+            ->sum('requested_amount');
+        $pendingRequested = round($pendingRequested, 2);
 
         // Total Received Imprest = Issued (Stage 4 disbursed) imprests for this Institution + FY + Setting
         $issuedItems = InstitutionImprestRequestItem::with(['imprestRequest.distributions'])
@@ -332,23 +333,28 @@ class ImprestManagementService
         $remainingMonths = $month !== null ? max(1, 13 - (int) $month) : max(1, 13 - (int) date('n'));
         $imprestLimitPerMonth = round($balanceAfterReleased / $remainingMonths, 2);
 
-        $totalUsed = (float) $usedQuery->sum('requested_amount');
-        $availableBalance = max(0.0, $totalAllocated - $totalUsed);
+        $totalUsed = round($totalReceivedImprest + $pendingRequested, 2);
+        $availableBalance = max(0.0, round($totalAllocated - $totalUsed, 2));
 
         return [
-            'total_allocated'            => $totalAllocated,
-            'total_used'                 => $totalUsed,
-            'total_received_imprest'     => $totalReceivedImprest,
-            'formatted_received_imprest' => number_format($totalReceivedImprest, 2),
-            'released_for_month'         => $releasedForMonth,
-            'balance_after_released'     => $balanceAfterReleased,
-            'remaining_months'           => $remainingMonths,
-            'imprest_limit_per_month'    => $imprestLimitPerMonth,
-            'available_balance'          => $availableBalance,
-            'formatted_available'        => number_format($availableBalance, 2),
-            'is_line_ministry'           => $isLineMinistry,
-            'primary_vote_id'            => $primaryVote?->id,
-            'primary_head_id'            => $primaryHead?->id,
+            'total_allocated'                  => $totalAllocated,
+            'formatted_allocated'              => number_format($totalAllocated, 2),
+            'total_used'                       => $totalUsed,
+            'pending_requested'                => $pendingRequested,
+            'formatted_pending_requested'      => number_format($pendingRequested, 2),
+            'total_received_imprest'           => $totalReceivedImprest,
+            'formatted_received_imprest'       => number_format($totalReceivedImprest, 2),
+            'released_for_month'               => $releasedForMonth,
+            'formatted_released_for_month'     => number_format($releasedForMonth, 2),
+            'balance_after_released'           => $balanceAfterReleased,
+            'formatted_balance_after_released' => number_format($balanceAfterReleased, 2),
+            'remaining_months'                 => $remainingMonths,
+            'imprest_limit_per_month'          => $imprestLimitPerMonth,
+            'available_balance'                => $availableBalance,
+            'formatted_available'              => number_format($availableBalance, 2),
+            'is_line_ministry'                 => $isLineMinistry,
+            'primary_vote_id'                  => $primaryVote?->id,
+            'primary_head_id'                  => $primaryHead?->id,
         ];
     }
 

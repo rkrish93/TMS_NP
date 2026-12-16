@@ -45,7 +45,7 @@ class ImprestRoleSeeder extends Seeder
         $altTreasuryUserRole->givePermissionTo(['view-imprest', 'check-imprest-availability']);
 
         $instituteAdminRole = Role::firstOrCreate(['name' => 'Institution Admin', 'guard_name' => 'web']);
-        $instituteAdminRole->givePermissionTo(['view-imprest', 'request-imprest', 'certify-imprest', 'view-institution-data']);
+        $instituteAdminRole->givePermissionTo(['view-imprest', 'certify-imprest', 'view-institution-data']);
 
         $instituteUserRole = Role::firstOrCreate(['name' => 'Institution User', 'guard_name' => 'web']);
         $instituteUserRole->givePermissionTo(['view-imprest', 'request-imprest', 'view-institution-data']);

@@ -191,6 +191,10 @@ class InstitutionImprestRequestController extends Controller
     public function create(Request $request)
     {
         $user = Auth::user();
+        if (!$user || !$user->canRequestImprest()) {
+            abort(403, 'Only Institution Users are authorized to submit Imprest Requests.');
+        }
+
         $isTreasury = $user->isCentralTreasury();
 
         // Strict Institutional Isolation: non-treasury users only see their own institution
@@ -362,6 +366,10 @@ class InstitutionImprestRequestController extends Controller
     public function store(StoreImprestRequestRequest $request)
     {
         $user = Auth::user();
+        if (!$user || !$user->canRequestImprest()) {
+            abort(403, 'Only Institution Users are authorized to submit Imprest Requests.');
+        }
+
         $data = $request->validated();
 
         // Strict Institutional Isolation: Non-treasury users can only create for their assigned institution
@@ -668,13 +676,17 @@ class InstitutionImprestRequestController extends Controller
             'institution_id'          => ['required', 'integer', 'exists:institutions,id'],
             'financial_year_id'       => ['required', 'integer', 'exists:financial_years,id'],
             'imprest_type_setting_id' => ['required', 'integer', 'exists:imprest_type_settings,id'],
+            'month'                   => ['nullable', 'integer', 'between:1,12'],
         ]);
 
         $setting = ImprestTypeSetting::with('subProject')->findOrFail($request->input('imprest_type_setting_id'));
+        $month = $request->filled('month') ? (int) $request->input('month') : (int) date('n');
         $data = $this->imprestService->getItemAvailability(
             (int) $request->input('institution_id'),
             (int) $request->input('financial_year_id'),
-            $setting
+            $setting,
+            null,
+            $month
         );
 
         return response()->json($data);

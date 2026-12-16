@@ -56,9 +56,16 @@ class ImprestTypeSettingAndRequestTest extends TestCase
         $response->assertSee('TOD Imprest Types');
         $response->assertSee('Imprest Management');
         $response->assertSee('Institution Imprests');
-        $response->assertSee('Request Imprest');
+        $response->assertDontSee('Request Imprest');
+        $response->assertDontSee('New Imprest Request');
         $response->assertSee('Settings');
         $response->assertSee('Imprest Types');
+
+        // Institution User sees Request Imprest in sidebar & index
+        $instResponse = $this->actingAs($this->instUser)->get(route('imprests.index'));
+        $instResponse->assertStatus(200);
+        $instResponse->assertSee('Request Imprest');
+        $instResponse->assertSee('New Imprest Request');
     }
 
     public function test_can_configure_recurrent_capital_and_line_ministry_imprest_types_in_settings(): void
@@ -481,24 +488,50 @@ class ImprestTypeSettingAndRequestTest extends TestCase
             'institution_id'          => $this->institution->id,
             'financial_year_id'       => $this->fy->id,
             'imprest_type_setting_id' => $setting->id,
+            'month'                   => 9,
         ]));
 
         $resp->assertStatus(200);
         $resp->assertJsonStructure([
             'total_allocated',
+            'formatted_allocated',
             'total_used',
+            'pending_requested',
+            'formatted_pending_requested',
             'total_received_imprest',
             'formatted_received_imprest',
+            'released_for_month',
+            'formatted_released_for_month',
             'available_balance',
             'formatted_available',
         ]);
+        $this->assertEquals(200000.00, (float) $resp->json('pending_requested'));
+        $this->assertEquals('200,000.00', $resp->json('formatted_pending_requested'));
         $this->assertEquals(350000.00, (float) $resp->json('total_received_imprest'));
         $this->assertEquals('350,000.00', $resp->json('formatted_received_imprest'));
+        $this->assertEquals(350000.00, (float) $resp->json('released_for_month'));
+        $this->assertEquals('350,000.00', $resp->json('formatted_released_for_month'));
+
+        // Different month (October) keeps cumulative total_received_imprest but has 0.00 for October
+        $octResp = $this->actingAs($this->instUser)->getJson(route('imprests.api.item-availability', [
+            'institution_id'          => $this->institution->id,
+            'financial_year_id'       => $this->fy->id,
+            'imprest_type_setting_id' => $setting->id,
+            'month'                   => 10,
+        ]));
+        $octResp->assertStatus(200);
+        $this->assertEquals(200000.00, (float) $octResp->json('pending_requested'));
+        $this->assertEquals(350000.00, (float) $octResp->json('total_received_imprest'));
+        $this->assertEquals(0.00, (float) $octResp->json('released_for_month'));
+        $this->assertEquals('0.00', $octResp->json('formatted_released_for_month'));
 
         $createResp = $this->actingAs($this->instUser)->get(route('imprests.create'));
         $createResp->assertStatus(200);
-        $createResp->assertSee('Allocation Balance (LKR)');
-        $createResp->assertSee('Total Received Imprest (LKR)');
+        $createResp->assertSee('Net Allocation:');
+        $createResp->assertSee('Already Requested (Not Paid):');
+        $createResp->assertSee('Balance Allocation:');
+        $createResp->assertSee('Imprest Received up to now:');
+        $createResp->assertSee('Imprest Received for this Month');
     }
 
     public function test_institute_user_and_admin_can_print_imprest_request_only_after_certification(): void

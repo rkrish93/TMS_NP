@@ -610,7 +610,7 @@
                             <i class="bi bi-journal-check fs-5" style="color: #0e2942;"></i>
                         </div>
                         <div>
-                            <h6 class="fw-bold text-dark mb-0">Treasury Fund Availability Audit</h6>
+                            <h6 class="fw-bold text-dark mb-0">Treasury Budget and Imprest Availability Audit</h6>
                             <small class="text-muted">
                                 @if($imprest->items->isEmpty() && $imprest->vote)
                                     Vote {{ $imprest->vote->number }}
